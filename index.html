@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=3" />
-<link rel="stylesheet" href="assets/app.css?v=3" />
-<link rel="stylesheet" href="assets/motion.css?v=3" />
+<link rel="stylesheet" href="assets/styles.css?v=4" />
+<link rel="stylesheet" href="assets/app.css?v=4" />
+<link rel="stylesheet" href="assets/motion.css?v=4" />
 <script>
 /* NOVA/Synapse: the intro is decoration, never a gate.
  * It removes itself after at most two seconds, on any input, and on any error - so no
@@ -28,6 +28,11 @@
         el.classList.add('done');
         if (el.parentNode) el.parentNode.removeChild(el);
       }
+      // and no text may stay hidden waiting for an animation that never ran
+      var h = document.documentElement;
+      if (h) h.classList.remove('fx');
+      var els = document.querySelectorAll('.reveal, .line, .assemble, .section-head');
+      Array.prototype.forEach.call(els, function (n) { n.classList.add('in'); });
     } catch (e) { /* nothing left to do: the overlay is already gone */ }
   }
   window.__introDrop = drop;
@@ -417,9 +422,9 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=3"></script>
-<script src="assets/motion.js?v=3"></script>
-<script src="assets/app.js?v=3"></script>
-<script src="assets/views.js?v=3"></script>
+<script src="assets/core.js?v=4"></script>
+<script src="assets/motion.js?v=4"></script>
+<script src="assets/app.js?v=4"></script>
+<script src="assets/views.js?v=4"></script>
 </body>
 </html>
