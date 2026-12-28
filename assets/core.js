@@ -21,9 +21,30 @@
 
   /* ---------- note parsing ---------- */
 
+  /* A line that stops without punctuation and is followed by a lower-case line is one
+   * sentence the page wrapped, not two. Joining them first is what stops a card being
+   * built from half a clause ("...oxygen runs short during hard"). */
+  function joinWrappedLines(text) {
+    var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var cur = lines[i];
+      while (i + 1 < lines.length) {
+        var head = cur.trim(), next = lines[i + 1].trim();
+        if (!head || !next) break;
+        var open = !/[.!?:;]$/.test(head) || TAIL_CUT.test(head);
+        if (!open || !/^[a-z(\u201c]/.test(next)) break;
+        cur = head + ' ' + next;
+        i++;
+      }
+      out.push(cur);
+    }
+    return out;
+  }
+
   function splitSentences(text) {
     var out = [];
-    String(text || '').replace(/\r\n?/g, '\n').split(/\n+/).forEach(function (raw) {
+    joinWrappedLines(text).forEach(function (raw) {
       var line = raw.replace(/^\s*(?:[-*\u2022\u00b7\u2013]|\d+(?:\.\d+)*[.)]?)\s+/, '').trim();
       if (!line) return;
       var buf = '', i, ch, m, prev, abbrev;
@@ -165,6 +186,96 @@
       out.push(scored[i]);
     }
     return out;
+  }
+
+  /* An outline of a whole document, not a dump of it.
+   *
+   * pages: [{page: 1, text: '...'}, ...]. Every sentence is scored the way the card
+   * extractor scores it, then grouped into a handful of sections by page range, and the
+   * strongest sentences of each section become short bullets. Each bullet and section
+   * carries the page it came from, so anything in the outline can be checked against the
+   * text. Nothing is invented: every bullet is a sentence the document actually has. */
+  function outlineFromPages(pages, opts) {
+    opts = opts || {};
+    var maxSections = Math.max(1, opts.sections || 6);
+    var perSection = Math.max(2, opts.bullets || 4);
+    var all = [], byPage = {}, i, j;
+    (pages || []).forEach(function (p) {
+      var n = p.page || 0;
+      byPage[n] = byPage[n] || [];
+      splitSentences(p.text || '').forEach(function (s) {
+        all.push({ text: s, page: n, at: all.length });
+        byPage[n].push(all.length - 1);
+      });
+    });
+    if (!all.length) return { sections: [], sentences: 0, kept: 0, pages: 0 };
+
+    var ranked = rankSentences(all.map(function (s) { return s.text; }));
+    var scoreOf = {};
+    ranked.forEach(function (r) { scoreOf[r.text] = r.score; });
+
+    var pageNums = Object.keys(byPage).map(Number).sort(function (a, b) { return a - b; });
+    var pageCount = pageNums.length;
+    var want = Math.min(maxSections, pageCount);
+    var size = Math.ceil(pageCount / want);
+    var sections = [], used = {};
+    for (i = 0; i < pageCount; i += size) {
+      var last = Math.min(pageCount - 1, i + size - 1);
+      var from = pageNums[i];
+      var to = pageNums[last];
+      var idx = [];
+      for (j = i; j <= last; j++) idx = idx.concat(byPage[pageNums[j]]);
+      var picked = idx
+        .map(function (k) { return all[k]; })
+        .filter(function (s) { return s.text.length >= 40; })
+        .sort(function (a, b) { return (scoreOf[b.text] || 0) - (scoreOf[a.text] || 0); })
+        .slice(0, perSection);
+      if (!picked.length) continue;
+      /* the document's own order inside a section: page, then position on the page */
+      picked.sort(function (a, b) { return a.page - b.page || a.at - b.at; });
+      /* the section's name is the term its bullets actually share, so a heading reads like
+       * the topic rather than whichever single word scored highest in one sentence. A term
+       * that already named an earlier section is skipped: two headings that say the same
+       * word tell a reader nothing. */
+      var counts = {}, order = [];
+      picked.forEach(function (s) {
+        var t = keyTerm(s.text);
+        if (!t) return;
+        if (!counts[t]) order.push(t);
+        counts[t] = (counts[t] || 0) + 1;
+      });
+      order.sort(function (a, b) { return counts[b] - counts[a] || b.length - a.length; });
+      var title = '';
+      for (j = 0; j < order.length; j++) {
+        if (used[order[j].toLowerCase()]) continue;
+        title = order[j];
+        break;
+      }
+      if (title) used[title.toLowerCase()] = 1;
+      sections.push({
+        title: title ? title.charAt(0).toUpperCase() + title.slice(1) : 'Pages ' + from + '\u2013' + to,
+        from: from,
+        to: to,
+        bullets: picked.map(function (s) { return { text: s.text, page: s.page }; })
+      });
+    }
+    return {
+      sections: sections,
+      sentences: all.length,
+      kept: sections.reduce(function (n, s) { return n + s.bullets.length; }, 0),
+      pages: pageCount
+    };
+  }
+
+  /* the outline as the notes panel shows it: short headed bullets, each with its page */
+  function outlineText(outline) {
+    var out = [];
+    (outline.sections || []).forEach(function (s) {
+      out.push(s.title + '  (page ' + (s.from === s.to ? s.from : s.from + '\u2013' + s.to) + ')');
+      s.bullets.forEach(function (b) { out.push('- ' + b.text + '  [p' + b.page + ']'); });
+      out.push('');
+    });
+    return out.join('\n').trim();
   }
 
   /* a short prompt for the front of the card, cut around the blank, never the whole sentence */
@@ -479,7 +590,7 @@
 
   return {
     DAY: DAY, MIN: MIN, uid: uid, clean: clean, splitSentences: splitSentences,
-    parseNotes: parseNotes, rankSentences: rankSentences, promptFor: promptFor, newCard: newCard, grade: grade, isMastered: isMastered,
+    parseNotes: parseNotes, outlineFromPages: outlineFromPages, outlineText: outlineText, rankSentences: rankSentences, promptFor: promptFor, newCard: newCard, grade: grade, isMastered: isMastered,
     dueCards: dueCards, nextDue: nextDue, shuffle: shuffle, buildQuiz: buildQuiz,
     checkAnswer: checkAnswer, normalizeAnswer: normalizeAnswer, computeStats: computeStats,
     dayStreak: dayStreak, formatDuration: formatDuration, formatClock: formatClock,
