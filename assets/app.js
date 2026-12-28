@@ -197,6 +197,7 @@
   function buildFromNotes(text, opts) {
     var want = Math.max(4, Math.min(60, (opts && opts.count) || 12));
     var cards = C.parseNotes(text, { max: want });
+    state.lastExtract = { considered: cards.considered || 0, sentences: cards.sentences || 0, kept: cards.length };
     var note = document.getElementById('extract-note');
     if (note) {
       note.textContent = cards.considered
@@ -427,6 +428,8 @@
       toast('Deck cleared');
     });
 
+    wirePdf();
+
     $('#study-now').addEventListener('click', function () { startQuiz(); });
     $('#quiz-restart').addEventListener('click', function () { startQuiz(); });
     $('#quiz-skip').addEventListener('click', function () { nextQuestion(); });
@@ -460,11 +463,212 @@
     });
   }
 
+
+  /* ---------- pdf import ----------
+   * The file is read in this tab and never leaves it: no upload, no server, no request
+   * carrying the bytes. pdf.js is fetched from a pinned legacy build only after a file is
+   * picked, so the page load is exactly as light as it was. The text that comes out goes
+   * through buildFromNotes, which is the same extractor the paste path uses. */
+  var PDF_VERSION = '3.11.174';
+  var PDF_CDN = 'https://unpkg.com/pdfjs-dist@' + PDF_VERSION + '/legacy/build/';
+  var PDF_MAX_PAGES = 40;   /* how much text we will rank in one go */
+  var PDF_CHUNK = 4;        /* pages per yield, so a long book never freezes the tab */
+  var pdfLibPromise = null;
+  var pdfBusy = false;
+  var pdfDoc = null;
+  var pdfTotal = 0;
+
+  function pdfStatus(text) {
+    var el = document.getElementById('pdf-status');
+    if (el) el.textContent = text || '';
+  }
+
+  function loadPdfJs() {
+    if (pdfLibPromise) return pdfLibPromise;
+    pdfLibPromise = new Promise(function (resolve, reject) {
+      var tag = document.createElement('script');
+      tag.src = PDF_CDN + 'pdf.min.js';
+      tag.async = true;
+      tag.onload = function () {
+        if (!window.pdfjsLib) { reject(new Error('library')); return; }
+        var lib = window.pdfjsLib;
+        try { lib.GlobalWorkerOptions.workerSrc = PDF_CDN + 'pdf.worker.min.js'; } catch (e) {}
+        /* a worker cannot be started from another origin, so pull the same worker file down
+           once and hand pdf.js a blob URL: parsing then happens off the main thread instead
+           of stalling the page. If that fetch fails, pdf.js falls back on its own. */
+        fetch(PDF_CDN + 'pdf.worker.min.js')
+          .then(function (r) { if (!r.ok) throw new Error('worker'); return r.text(); })
+          .then(function (src) {
+            lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+          })
+          .catch(function () {})
+          .then(function () { resolve(lib); });
+      };
+      tag.onerror = function () { reject(new Error('network')); };
+      document.head.appendChild(tag);
+    });
+    return pdfLibPromise;
+  }
+
+  /* read a page range a few pages at a time, yielding between batches */
+  function readPdfPages(doc, from, to, onPage) {
+    var out = [], at = from;
+    function batch() {
+      if (at > to) return Promise.resolve(out);
+      var end = Math.min(to, at + PDF_CHUNK - 1);
+      var chain = Promise.resolve();
+      for (var n = at; n <= end; n++) {
+        (function (pageNo) {
+          chain = chain.then(function () {
+            return doc.getPage(pageNo).then(function (page) {
+              return page.getTextContent().then(function (tc) {
+                /* keep the line breaks pdf.js reports, so paragraphs stay apart and a
+                 * numbered section heading does not run into the sentence after it */
+                var raw = tc.items.map(function (it) { return it.str + (it.hasEOL ? '\n' : ' '); }).join('');
+                var line = raw.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+                out.push(line);
+                if (onPage) onPage(pageNo);
+              });
+            });
+          });
+        })(n);
+      }
+      return chain.then(function () {
+        at = end + 1;
+        return new Promise(function (r) { setTimeout(r, 0); }).then(batch);   /* let the page breathe */
+      });
+    }
+    return batch();
+  }
+
+  function finishPdf(pages, text, total, capped) {
+    var countEl = document.getElementById('card-count');
+    var want = countEl ? parseInt(countEl.value, 10) || 12 : 12;
+    var letters = (text.match(/[A-Za-z]/g) || []).length;
+    if (!text || letters < 25 * Math.max(1, pages)) {
+      pdfStatus('This file is images, there is no text inside it to read. Paste or type the text instead.');
+      return 0;
+    }
+    var notes = document.getElementById('notes');
+    if (notes) notes.value = text;
+    var added = buildFromNotes(text, { count: want });
+    var st = state.lastExtract || { considered: 0, kept: 0 };
+    if (!added) {
+      pdfStatus('Read ' + pages + ' of ' + total + ' pages but nothing worth keeping came out of them. Try another range.');
+      return 0;
+    }
+    pdfStatus('Read ' + pages + ' of ' + total + ' page' + (total === 1 ? '' : 's') + (capped ? ' (first ' + PDF_MAX_PAGES + ' only)' : '') +
+      ' · scored ' + st.considered + ' sentence' + (st.considered === 1 ? '' : 's') +
+      ' · kept ' + added + ' card' + (added === 1 ? '' : 's') + '.');
+    return added;
+  }
+
+  function readRange(from, to) {
+    if (!pdfDoc || pdfBusy) return;
+    var capped = false;
+    if (to - from + 1 > PDF_MAX_PAGES) { to = from + PDF_MAX_PAGES - 1; capped = true; }
+    pdfBusy = true;
+    pdfStatus('Reading page ' + from + ' of ' + to + '…');
+    readPdfPages(pdfDoc, from, to, function (n) {
+      pdfStatus('Reading page ' + n + ' of ' + to + '…');
+    }).then(function (lines) {
+      pdfBusy = false;
+      finishPdf(to - from + 1, lines.join('\n\n'), pdfTotal, capped);
+    }).catch(function () {
+      pdfBusy = false;
+      pdfStatus('That PDF could not be read. Paste the text instead.');
+    });
+  }
+
+  function openPdf(file) {
+    if (!file || pdfBusy) return;
+    var name = file.name || 'file';
+    if (!/\.pdf$/i.test(name) && file.type !== 'application/pdf') {
+      pdfStatus('That is not a PDF. Pick a .pdf file, or paste the text instead.');
+      return;
+    }
+    pdfBusy = true;
+    pdfStatus('Opening ' + name + '…');
+    var reader = new FileReader();
+    reader.onerror = function () {
+      pdfBusy = false;
+      pdfStatus('That file could not be read. Paste the text instead.');
+    };
+    reader.onload = function () {
+      var bytes = new Uint8Array(reader.result);
+      loadPdfJs().then(function (lib) {
+        return lib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+      }).then(function (doc) {
+        if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} }
+        pdfDoc = doc;
+        pdfTotal = doc.numPages;
+        var row = document.getElementById('pdf-range');
+        var fromEl = document.getElementById('pdf-from');
+        var toEl = document.getElementById('pdf-to');
+        pdfBusy = false;
+        if (pdfTotal <= PDF_MAX_PAGES) {
+          if (row) row.style.display = 'none';
+          readRange(1, pdfTotal);
+          return;
+        }
+        if (fromEl) fromEl.value = '1';
+        if (toEl) { toEl.value = String(PDF_MAX_PAGES); toEl.max = String(pdfTotal); }
+        if (row) row.style.display = 'flex';
+        pdfStatus('This file has ' + pdfTotal + ' pages. Pick a range of up to ' + PDF_MAX_PAGES + ', then press Read pages.');
+      }).catch(function () {
+        pdfBusy = false;
+        pdfStatus('The PDF reader could not be loaded, so this file was not read. Check the connection, or paste the text instead.');
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function wirePdf() {
+    var pick = document.getElementById('pdf-pick');
+    var input = document.getElementById('pdf-file');
+    var panel = document.getElementById('view-deck');
+    if (!pick || !input || !panel) return;
+    pick.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      input.value = '';
+      openPdf(file);
+    });
+    var readBtn = document.getElementById('pdf-read');
+    if (readBtn) {
+      readBtn.addEventListener('click', function () {
+        var total = pdfTotal || 1;
+        var fromEl = document.getElementById('pdf-from');
+        var toEl = document.getElementById('pdf-to');
+        var from = Math.max(1, Math.min(total, parseInt(fromEl && fromEl.value, 10) || 1));
+        var to = Math.max(from, Math.min(total, parseInt(toEl && toEl.value, 10) || from));
+        readRange(from, to);
+      });
+    }
+    ['dragenter', 'dragover'].forEach(function (evt) {
+      panel.addEventListener(evt, function (e) {
+        e.preventDefault();
+        panel.classList.add('pdf-drop');
+      });
+    });
+    ['dragleave', 'drop'].forEach(function (evt) {
+      panel.addEventListener(evt, function (e) {
+        e.preventDefault();
+        panel.classList.remove('pdf-drop');
+      });
+    });
+    panel.addEventListener('drop', function (e) {
+      var dt = e.dataTransfer;
+      var file = dt && dt.files && dt.files[0];
+      if (file) openPdf(file);
+    });
+  }
+
   window.SynapseApp = {
     state: state, load: load, save: save, seed: seed, setView: setView,
     renderDeck: renderDeck, refreshMeta: refreshMeta, buildFromNotes: buildFromNotes,
     startQuiz: startQuiz, renderQuizTop: renderQuizTop, wire: wire, toast: toast,
     status: status, minutesToday: minutesToday, $: $, $$: $$, esc: esc,
-    SAMPLE_NOTES: SAMPLE_NOTES, STORE_KEY: STORE_KEY
+    SAMPLE_NOTES: SAMPLE_NOTES, STORE_KEY: STORE_KEY, openPdf: openPdf
   };
 })();
