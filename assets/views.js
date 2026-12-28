@@ -354,6 +354,9 @@
     if (model && state.settings.model) model.value = state.settings.model;
     var pill = $('#ai-provider');
     if (pill) pill.textContent = hasOwnKey() ? 'your NVIDIA key' : 'free · no key';
+    var gk = $('#groq-key');
+    if (gk && document.activeElement !== gk) gk.value = explainKey();
+    explainPath();
     var out = $('#ai-out');
     if (out && !out.dataset.touched) {
       out.textContent = hasOwnKey()
@@ -414,6 +417,28 @@
       A.save();
     });
 
+    if ($('#groq-save')) {
+      $('#groq-save').addEventListener('click', function () {
+        state.settings.groqKey = ($('#groq-key').value || '').trim();
+        A.save();
+        renderAI();
+        aiOut(state.settings.groqKey
+          ? 'Groq key saved in this browser. The explain box now uses it.'
+          : 'No Groq key entered - the explain box stays on your notes.');
+        A.toast(state.settings.groqKey ? 'Groq key saved locally' : 'Explain box stays on your notes');
+      });
+    }
+    if ($('#groq-forget')) {
+      $('#groq-forget').addEventListener('click', function () {
+        state.settings.groqKey = '';
+        var g = $('#groq-key'); if (g) g.value = '';
+        A.save();
+        renderAI();
+        aiOut('Groq key removed. The explain box answers from your notes again.');
+        A.toast('Groq key removed');
+      });
+    }
+
     $('#ai-cards').addEventListener('click', function () {
       var notes = ($('#notes').value || '').trim();
       if (!notes) { aiOut('Paste some notes in the first tab, then press this again.'); return; }
@@ -441,6 +466,163 @@
     });
   }
 
+  /* ---------------- explain box ----------------
+   * Two paths, and the badge always says which one ran.
+   *   no key  -> retrieve his own lines and compose the answer from them, marked as notes
+   *   a key   -> one small request to Groq; if it fails or is rate limited, fall back to
+   *              the notes answer and say so instead of showing an error wall.
+   * The key lives in this browser's localStorage, is never logged, and is sent only to
+   * api.groq.com. */
+  var GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+  var GROQ_MODEL = 'llama-3.1-8b-instant';
+  var EXPLAIN_STOP = {};
+  ('the a an of to in on for and or but is are was were be been being with as by at from that this these those it its into than then so such not no can could may might will would should do does did have has had if when while about which who whom whose what how why where also very more most some any each other both there here they them their his her our your my we you he she').split(' ').forEach(function (w) { EXPLAIN_STOP[w] = 1; });
+
+  function explainKey() { return (state.settings.groqKey || '').trim(); }
+
+  function explainPath() {
+    var el = $('#explain-path');
+    if (el) el.textContent = explainKey() ? 'Groq · your key' : 'your notes · no key';
+  }
+
+  function explainOut(html) {
+    var out = $('#explain-out');
+    if (!out) return;
+    out.dataset.touched = '1';
+    out.innerHTML = html;
+  }
+
+  function topicWords(t) {
+    return String(t || '').toLowerCase().replace(/[^a-z0-9%\s'.-]/g, ' ').split(/\s+/).filter(function (w) {
+      return w.length > 2 && !EXPLAIN_STOP[w];
+    });
+  }
+
+  /* the lines of his own material that answer the topic: deck cards first, then chapter */
+  function retrieve(topic, limit) {
+    var qw = topicWords(topic);
+    if (!qw.length) return [];
+    var pool = [], seenText = {};
+    var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 90); };
+    state.cards.forEach(function (c, i) {
+      var text = c.back || c.front;
+      seenText[norm(text)] = 1;
+      pool.push({ src: 'card', idx: i, front: c.front, text: text });
+    });
+    var chapter = ($('#notes') && $('#notes').value) || '';
+    if (chapter) {
+      C.splitSentences(chapter).forEach(function (line) {
+        if (line.length < 30) return;
+        var k = norm(line);
+        if (seenText[k]) return;   /* the same line is already a card */
+        seenText[k] = 1;
+        pool.push({ src: 'chapter', text: line });
+      });
+    }
+    if (!pool.length) return [];
+    var df = {}, N = pool.length;
+    pool.forEach(function (p) {
+      var seen = {};
+      topicWords(p.text).forEach(function (w) { if (!seen[w]) { seen[w] = 1; df[w] = (df[w] || 0) + 1; } });
+    });
+    var scored = pool.map(function (p) {
+      var hits = {}, score = 0, covered = 0;
+      topicWords(p.text).forEach(function (w) { hits[w] = (hits[w] || 0) + 1; });
+      qw.forEach(function (w) {
+        if (!hits[w]) return;
+        covered++;
+        score += Math.log(1 + N / (1 + (df[w] || 1))) * (1 + Math.min(hits[w], 3) * 0.2);
+      });
+      return { p: p, score: score * (covered / qw.length) };
+    }).filter(function (r) { return r.score > 0; });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored.slice(0, limit || 5);
+  }
+
+  function notesAnswer(topic, hits, note, lead) {
+    var esc = A.esc;
+    lead = lead || 'your notes · no key';
+    if (!hits.length) {
+      return '<span class="pill">' + esc(lead) + '</span><br><br>Nothing in your deck or chapter covers <b>' + esc(topic) +
+        '</b> yet. Paste the chapter in the Notes tab, build the cards, then ask again.' + (note || '');
+    }
+    var html = '<span class="pill">from ' + esc(lead) + '</span><br><br>';
+    html += '<b>' + esc(topic) + '</b><br>';
+    html += 'What your own material says, closest line first.<br><br>';
+    hits.slice(0, 3).forEach(function (h) {
+      html += '<span style="color:var(--dim)">' + (h.p.src === 'card' ? 'card' : 'chapter') + '</span> ' + esc(h.p.text) + '<br><br>';
+    });
+    var used = hits.filter(function (h) { return h.p.src === 'card'; });
+    if (used.length) {
+      html += 'Cards it used: ' + used.map(function (h) {
+        var label = h.p.front.length > 44 ? h.p.front.slice(0, 44).replace(/\s+\S*$/, '') + '…' : h.p.front;
+        return '<button class="pill" data-explain-card="' + h.p.idx + '" style="cursor:pointer;text-transform:none;letter-spacing:0">' + esc(label) + '</button>';
+      }).join(' ') + '<br><br>';
+    }
+    html += '<span style="color:var(--dim)">Composed only from your notes. No key, no model, nothing left this browser.</span>';
+    return html + (note || '');
+  }
+
+  function askGroq(topic, hits) {
+    var ctx = hits.map(function (h) { return '- ' + h.p.text; }).join('\n').slice(0, 2400);
+    var body = {
+      model: GROQ_MODEL,
+      temperature: 0.3,
+      max_tokens: 320,
+      messages: [
+        { role: 'system', content: 'You are a patient tutor for a student revising from their own notes. Explain the topic in under 120 words, plain language, using only the notes given. No preamble, no headings.' },
+        { role: 'user', content: 'Topic: ' + topic + '\n\nMy notes:\n' + (ctx || '(none)') }
+      ]
+    };
+    return timedFetch(GROQ_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + explainKey() },
+      body: JSON.stringify(body)
+    }, 15000).then(function (res) {
+      return res.text().then(function (raw) {
+        var data = safeJson(raw);
+        if (!res.ok) {
+          var msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+          var err = new Error(msg);
+          err.status = res.status;
+          throw err;
+        }
+        var txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!txt) throw new Error('empty answer');
+        return String(txt).trim();
+      });
+    });
+  }
+
+  function wireExplain() {
+    var go = $('#explain-go'), q = $('#explain-q'), out = $('#explain-out');
+    if (!go || !q || !out) return;
+    var run = function () {
+      var topic = (q.value || '').trim();
+      if (!topic) { explainOut('Type a topic first.'); return; }
+      var hits = retrieve(topic, 5);
+      if (!explainKey()) { explainOut(notesAnswer(topic, hits)); return; }
+      explainOut('<span class="pill">Groq · your key</span><br><br>Asking Groq…');
+      askGroq(topic, hits).then(function (text) {
+        explainOut('<span class="pill">Groq · ' + GROQ_MODEL + '</span><br><br>' + A.esc(text) +
+          '<br><br><span style="color:var(--dim)">Your key, sent only to api.groq.com. ' + hits.length +
+          ' line' + (hits.length === 1 ? '' : 's') + ' from your notes went with it.</span>');
+      }).catch(function (err) {
+        var why = err && err.status === 429
+          ? 'Groq is rate limiting right now'
+          : 'Groq did not answer (' + A.esc((err && err.message) || 'offline') + ')';
+        explainOut(notesAnswer(topic, hits, '<br><br><span style="color:var(--dim)">' + why + ', so this answer is from your notes only.</span>', 'your notes · Groq unavailable'));
+      });
+    };
+    go.addEventListener('click', run);
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+    out.addEventListener('click', function (e) {
+      var el = e.target;
+      while (el && el !== out && !(el.getAttribute && el.getAttribute('data-explain-card'))) el = el.parentNode;
+      if (el && el !== out) A.setView('deck');
+    });
+  }
+
   /* ---------------- boot ---------------- */
   function boot() {
     var loaded = A.load();
@@ -449,6 +631,7 @@
     A.wire();
     wireTimer();
     wireAI();
+    wireExplain();
 
     var safe = function (fn, label) {
       try { fn(); } catch (e) { if (window.console && console.warn) console.warn('motion skipped:', label); }
