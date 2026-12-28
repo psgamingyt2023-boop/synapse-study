@@ -175,16 +175,190 @@
   }
 
   /* ---------------- ai ---------------- */
+  var BLOCKRUN_URL = 'https://blockrun.ai/api/v1/chat/completions';
+  var BLOCKRUN_MODEL = 'nvidia/nemotron-3.5-lightning';
+  var POLL_URL = 'https://text.pollinations.ai/openai';
+
+  function hasOwnKey() { return !!(state.settings.apiKey || '').trim(); }
+
+  function safeJson(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+  }
+
+  function timedFetch(url, opts, ms) {
+    if (!window.AbortController) return fetch(url, opts);
+    var ctrl = new AbortController();
+    opts.signal = ctrl.signal;
+    var timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms);
+    return fetch(url, opts).then(function (res) {
+      clearTimeout(timer);
+      return res;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function retrySeconds(res, body) {
+    var h = 0;
+    try { h = parseInt(res.headers.get('retry-after'), 10); } catch (e) {}
+    if (h > 0) return h;
+    if (body && body.retry_after) return parseInt(body.retry_after, 10) || 0;
+    if (body && body.error && body.error.retry_after) return parseInt(body.error.retry_after, 10) || 0;
+    return 0;
+  }
+
+  function fail(status, retry) {
+    var err = new Error('http-' + status);
+    err.status = status;
+    err.retry = retry || 0;
+    return err;
+  }
+
+  function askBlockrun(messages, maxTokens) {
+    return timedFetch(BLOCKRUN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: BLOCKRUN_MODEL, messages: messages, max_tokens: maxTokens || 700 })
+    }, 9000).then(function (res) {
+      return res.text().then(function (text) {
+        var body = safeJson(text);
+        if (!res.ok) throw fail(res.status, retrySeconds(res, body));
+        var out = body && body.choices && body.choices[0] && body.choices[0].message ? body.choices[0].message.content : '';
+        if (!out) throw fail(0, 0);
+        return { text: out, provider: 'blockrun' };
+      });
+    });
+  }
+
+  function pollPost(messages, maxTokens) {
+    return timedFetch(POLL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'openai', messages: messages, max_tokens: maxTokens || 500 })
+    }, 20000).then(function (res) {
+      return res.text().then(function (text) {
+        var body = safeJson(text);
+        if (!res.ok) {
+          var e = fail(res.status, retrySeconds(res, body));
+          if (body && body.error && String(body.error.code) === 'FREE_LIMIT') e.freeLimit = true;
+          throw e;
+        }
+        var out = body && body.choices && body.choices[0] && body.choices[0].message ? body.choices[0].message.content : '';
+        if (!out && text && text.length > 1) out = text;
+        if (!out) throw fail(0, 0);
+        return { text: out, provider: 'pollinations' };
+      });
+    });
+  }
+
+  function pollGet(messages) {
+    var prompt = messages.map(function (m) {
+      return (m.role === 'system' ? m.content + '\n\n' : '') + (m.role === 'user' ? m.content : '');
+    }).join('').slice(0, 4000);
+    return timedFetch('https://text.pollinations.ai/' + encodeURIComponent(prompt), { method: 'GET' }, 25000).then(function (res) {
+      return res.text().then(function (text) {
+        if (!res.ok) throw fail(res.status, 0);
+        if (!text || text.length < 1) throw fail(0, 0);
+        return { text: text, provider: 'pollinations' };
+      });
+    });
+  }
+
+  function askPollinations(messages, maxTokens) {
+    return pollPost(messages, maxTokens).catch(function (err) {
+      if (err && (err.status === 402 || err.status === 429 || err.status >= 500 || err.status === 0)) {
+        return pollGet(messages);
+      }
+      throw err;
+    });
+  }
+
+  function nvidiaCall(messages, maxTokens) {
+    return timedFetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.settings.apiKey.trim() },
+      body: JSON.stringify({
+        model: state.settings.model, messages: messages,
+        temperature: 0.35, top_p: 0.9, max_tokens: maxTokens || 700
+      })
+    }, 25000).then(function (res) {
+      return res.text().then(function (text) {
+        var body = safeJson(text);
+        if (!res.ok) throw fail(res.status, 0);
+        var out = body && body.choices && body.choices[0] && body.choices[0].message ? body.choices[0].message.content : '';
+        if (!out) throw fail(0, 0);
+        return { text: out, provider: 'nvidia' };
+      });
+    });
+  }
+
+  function friendly(err, viaFallback) {
+    var status = err && err.status;
+    var retry = err && err.retry;
+    if (status === 401 || status === 403) {
+      return hasOwnKey()
+        ? 'That NVIDIA key was rejected. Check it, or clear it to use the free models.'
+        : 'The free model refused the request. Try again in a moment.';
+    }
+    if (err && err.freeLimit) {
+      return 'The free model hit its daily limit for this network (it resets at midnight UTC). Everything else still works - try again later, or add your own key.';
+    }
+    if (status === 402 || status === 429) {
+      var when = !retry ? 'in a moment' : (retry > 120 ? 'in a few minutes' : 'in ' + retry + 's');
+      return 'The free model is rate limited right now - try again ' + when + '. Everything else still works.';
+    }
+    if (status >= 500) return 'The free model service is having a bad moment. Try again shortly.';
+    return 'The AI is unreachable right now - the network may be blocking it. Everything else still works.';
+  }
+
+  function pollWithRetry(messages, maxTokens) {
+    return askPollinations(messages, maxTokens).catch(function (err) {
+      if (err && err.freeLimit) throw err;
+      if (err && (err.status === 402 || err.status === 429)) {
+        var wait = Math.min(10, Math.max(4, err.retry || 6));
+        return new Promise(function (resolve) { setTimeout(resolve, wait * 1000); })
+          .then(function () { return askPollinations(messages, maxTokens); });
+      }
+      throw err;
+    });
+  }
+
+  var blockrunDead = false;
+
+  function callAI(messages, maxTokens) {
+    if (hasOwnKey()) return nvidiaCall(messages, maxTokens);
+    if (blockrunDead) return pollWithRetry(messages, maxTokens).then(function (r) { r.fellBack = true; return r; });
+    return askBlockrun(messages, maxTokens).then(function (r) {
+      r.fellBack = false;
+      return r;
+    }).catch(function () {
+      blockrunDead = true;
+      return pollWithRetry(messages, maxTokens).then(function (r) {
+        r.fellBack = true;
+        return r;
+      });
+    });
+  }
+
+  function providerLine(r) {
+    if (r.provider === 'nvidia') return '';
+    if (r.provider === 'blockrun') return 'Free model: BlockRun.';
+    return 'Free model: Pollinations (the first free route was unavailable).';
+  }
+
   function renderAI() {
     var key = $('#ai-key');
     if (key && document.activeElement !== key) key.value = state.settings.apiKey || '';
     var model = $('#ai-model');
     if (model && state.settings.model) model.value = state.settings.model;
+    var pill = $('#ai-provider');
+    if (pill) pill.textContent = hasOwnKey() ? 'your NVIDIA key' : 'free · no key';
     var out = $('#ai-out');
     if (out && !out.dataset.touched) {
-      out.textContent = state.settings.apiKey
-        ? 'Key loaded for this browser. Try "Cards from my notes".'
-        : 'No key loaded. Everything else still works.';
+      out.textContent = hasOwnKey()
+        ? 'Using your NVIDIA key and ' + state.settings.model + '.'
+        : 'Free models, no key, no account. Try "Cards from my notes".';
     }
   }
 
@@ -193,42 +367,6 @@
     if (!out) return;
     out.dataset.touched = '1';
     out.textContent = text;
-  }
-
-  function plainError(status, body) {
-    if (status === 401 || status === 403) return 'That key was rejected by NVIDIA. Check it was copied whole.';
-    if (status === 404) return 'That model is not available on this key. Pick another model above.';
-    if (status === 429) return 'Rate limited by NVIDIA. Give it a moment, then try again.';
-    if (status >= 500) return 'NVIDIA had a server error. Try again in a moment.';
-    var detail = '';
-    try { detail = (body && body.error && (body.error.message || body.error)) || ''; } catch (e) {}
-    return 'The request failed' + (detail ? ': ' + String(detail).slice(0, 160) : '.');
-  }
-
-  function callAI(messages, maxTokens) {
-    var key = state.settings.apiKey;
-    if (!key) return Promise.reject(new Error('no-key'));
-    return fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({
-        model: state.settings.model,
-        messages: messages,
-        temperature: 0.35,
-        top_p: 0.9,
-        max_tokens: maxTokens || 700
-      })
-    }).then(function (res) {
-      return res.text().then(function (text) {
-        var body = null;
-        try { body = JSON.parse(text); } catch (e) {}
-        if (!res.ok) throw new Error(plainError(res.status, body));
-        if (!body || !body.choices || !body.choices[0]) throw new Error('NVIDIA returned an empty answer.');
-        return body.choices[0].message.content || '';
-      });
-    }, function () {
-      throw new Error('The request never left the browser. Your network or the API blocked it.');
-    });
   }
 
   function parseCardJSON(text) {
@@ -242,21 +380,33 @@
     } catch (e) { return []; }
   }
 
+  function addAICards(cards, line) {
+    cards.forEach(function (c) { state.cards.push(C.newCard(c.front, c.back, 'ai')); });
+    A.save();
+    A.renderDeck();
+    A.refreshMeta();
+    renderProgress();
+    aiOut(cards.length + ' cards added' + (line ? ' · ' + line : '') + '.');
+    A.toast(cards.length + ' AI cards added');
+  }
+
   function wireAI() {
     $('#ai-save').addEventListener('click', function () {
       state.settings.apiKey = $('#ai-key').value.trim();
       state.settings.model = $('#ai-model').value;
       A.save();
-      aiOut(state.settings.apiKey ? 'Key saved in this browser only.' : 'Key cleared.');
-      A.toast(state.settings.apiKey ? 'Key saved locally' : 'No key set');
+      renderAI();
+      aiOut(state.settings.apiKey ? 'Key saved in this browser. The AI now uses your NVIDIA model.' : 'Key cleared - back to the free models.');
+      A.toast(state.settings.apiKey ? 'Key saved locally' : 'Using the free models');
     });
 
     $('#ai-forget').addEventListener('click', function () {
       state.settings.apiKey = '';
       var k = $('#ai-key'); if (k) k.value = '';
       A.save();
-      aiOut('Key forgotten. Everything else still works.');
-      A.toast('Key removed');
+      renderAI();
+      aiOut('Key removed. The AI still works on the free models.');
+      A.toast('Using the free models');
     });
 
     $('#ai-model').addEventListener('change', function () {
@@ -267,43 +417,27 @@
     $('#ai-cards').addEventListener('click', function () {
       var notes = ($('#notes').value || '').trim();
       if (!notes) { aiOut('Paste some notes in the first tab, then press this again.'); return; }
-      if (!state.settings.apiKey) { aiOut('No key loaded. Add your NVIDIA key on the left, or use Build cards — it works with no key at all.'); return; }
-      aiOut('Asking ' + state.settings.model + ' for cards…');
+      aiOut('Reading your notes…');
       callAI([
         { role: 'system', content: 'You turn study notes into flashcards. Reply with ONLY a JSON array of objects with keys "front" and "back". Front is a short question or term, back is the answer in under 25 words. 6 to 12 cards.' },
-        { role: 'user', content: notes.slice(0, 6000) }
-      ], 900).then(function (text) {
-        var cards = parseCardJSON(text);
-        if (!cards.length) { aiOut('The model answered but not as cards. Raw answer:\n\n' + text.slice(0, 500)); return; }
-        var added = 0;
-        cards.forEach(function (c) {
-          state.cards.push(C.newCard(c.front, c.back, 'ai'));
-          added++;
-        });
-        A.save();
-        A.renderDeck();
-        A.refreshMeta();
-        renderProgress();
-        aiOut(added + ' cards added to the deck from your notes.');
-        A.toast(added + ' AI cards added');
-      }).catch(function (err) {
-        aiOut(err.message === 'no-key' ? 'No key loaded.' : err.message);
-      });
+        { role: 'user', content: notes.slice(0, 4000) }
+      ], 900).then(function (r) {
+        var cards = parseCardJSON(r.text);
+        if (!cards.length) { aiOut('The model answered but not as cards. Raw answer:\n\n' + r.text.slice(0, 400)); return; }
+        addAICards(cards, providerLine(r).replace(/\.$/, ''));
+      }).catch(function (err) { aiOut(friendly(err)); });
     });
 
     $('#ai-explain').addEventListener('click', function () {
       if (!state.cards.length) { aiOut('No cards yet. Build the deck first.'); return; }
-      if (!state.settings.apiKey) { aiOut('No key loaded. Add your NVIDIA key on the left to use this.'); return; }
       var hardest = state.cards.slice().sort(function (a, b) { return (b.lapses || 0) - (a.lapses || 0); })[0];
-      aiOut('Asking for a plain-English explanation of “' + hardest.front + '”…');
+      aiOut('Asking about "' + hardest.front + '"…');
       callAI([
         { role: 'system', content: 'You are a patient tutor. Explain in under 90 words, in plain language, with one concrete example. No preamble.' },
         { role: 'user', content: 'Card: ' + hardest.front + '\nAnswer: ' + hardest.back }
-      ], 350).then(function (text) {
-        aiOut(hardest.front + '\n\n' + text.trim());
-      }).catch(function (err) {
-        aiOut(err.message === 'no-key' ? 'No key loaded.' : err.message);
-      });
+      ], 350).then(function (r) {
+        aiOut(hardest.front + '\n\n' + r.text.trim() + (r.provider !== 'nvidia' ? '\n\n(' + providerLine(r).replace(/\.$/, '') + ')' : ''));
+      }).catch(function (err) { aiOut(friendly(err)); });
     });
   }
 
@@ -316,12 +450,20 @@
     wireTimer();
     wireAI();
 
-    M.assembleTitle();
-    M.initCanvas();
-    M.initReveals();
-    M.initMagnets();
-    M.initScroll();
-    M.initFeatureGlow();
+    var safe = function (fn, label) {
+      try { fn(); } catch (e) { if (window.console && console.warn) console.warn('motion skipped:', label); }
+    };
+    safe(M.initCanvas, 'canvas');
+    safe(M.initCursor, 'cursor');
+    safe(M.initHero, 'hero');
+    safe(M.initTilt, 'tilt');
+    safe(M.initAssemble, 'assemble');
+    safe(M.assembleTitle, 'title');
+    safe(M.initReveals, 'reveals');
+    safe(M.initMagnets, 'magnets');
+    safe(M.initScroll, 'scroll');
+    safe(M.initFeatureGlow, 'glow');
+    safe(M.runIntro, 'intro');
 
     A.renderDeck();
     A.refreshMeta();
@@ -352,7 +494,19 @@
       A.toast('Demo deck and history restored');
     });
 
-    var hash = (location.hash || '').replace('#', '');
+    var rawHash = (location.hash || '').replace('#', '');
+    if (rawHash.indexOf('key=') === 0) {
+      var incoming = decodeURIComponent(rawHash.slice(4)).trim();
+      if (incoming) {
+        state.settings.apiKey = incoming;
+        A.save();
+        renderAI();
+        A.toast('Key saved on this device');
+      }
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      rawHash = '';
+    }
+    var hash = rawHash;
     if (['deck', 'quiz', 'timer', 'progress', 'ai'].indexOf(hash) > -1) {
       A.setView(hash, { scroll: false });
     }
