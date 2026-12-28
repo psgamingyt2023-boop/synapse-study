@@ -43,7 +43,23 @@
       }
       if (buf.trim()) out.push(buf.trim());
     });
-    return out.filter(Boolean);
+    /* A sentence that stops on a word like "the" or "into" was cut off: a paste that ended
+     * mid-thought, or a page whose last line ran out. Trim it back to its last complete clause,
+     * or drop it, so no card is ever built from a fragment. */
+    return out.map(trimFragment).filter(Boolean);
+  }
+
+  var TAIL_CUT = /\b(?:the|a|an|of|into|onto|to|from|with|by|for|on|in|at|that|which|than|as|or|but|and|is|are|was|were|be|been|being|its|their|his|her|our|your|my|this|these|those|such|per|via|while|when|if|because|through|across|over|under|between|within|without|about|against|around|upon|after|before|during)$/i;
+
+  function trimFragment(s) {
+    var t = String(s || '').trim();
+    if (!t || !TAIL_CUT.test(t)) return t;
+    var cut = Math.max(t.lastIndexOf(', '), t.lastIndexOf('; '), t.lastIndexOf(': '));
+    if (cut > 20) {
+      var head = t.slice(0, cut).trim();
+      if (head.length >= 24 && !TAIL_CUT.test(head)) return head;
+    }
+    return '';
   }
 
   var DEF_VERB = /^(.{2,90}?)\s+(?:is|are|was|were|means|refers to|refer to|is defined as|are defined as|is called|are called|stands for)\s+(.{4,})$/i;
