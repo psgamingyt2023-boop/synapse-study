@@ -65,6 +65,16 @@ html.is-locked, body.is-locked { overflow: hidden; }
   opacity: 0;
   animation: wordIn 0.7s var(--ease-out) 0.95s forwards;
 }
+.intro-credit {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(240, 246, 240, 0.78);
+  opacity: 0;
+  margin-top: 6px;
+  animation: wordIn 0.9s var(--ease-out) 0.95s forwards;
+}
 .intro-bar {
   position: absolute;
   left: 50%; bottom: 8%;
@@ -221,7 +231,7 @@ html.fx .assemble .w > span {
 
 @media (prefers-reduced-motion: reduce) {
   .intro { display: none; }
-  /* the page is never hidden waiting for the intro: there is nothing to undo here */
+  /* nothing is hidden waiting for the intro, so there is nothing to undo here */
   .cursor, .cursor-dot, .wipe { display: none; }
   .assemble .w > span { transform: none; opacity: 1; }
 }
