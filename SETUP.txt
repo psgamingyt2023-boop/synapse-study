@@ -1,0 +1,13 @@
+SYNAPSE - local copy
+====================
+
+Open index.html in any browser. No install, no server. Everything works offline
+except the optional AI panel, which talks to NVIDIA only when you use it.
+
+THE AI PANEL NEEDS NO SETUP
+---------------------------
+Open the AI helper tab and press either button. It runs on a free public model
+with no key and no account.
+
+If you ever want a bigger model, paste your own NVIDIA key in that tab and it
+switches to it. That key stays in this browser only.
