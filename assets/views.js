@@ -521,11 +521,17 @@
     var chapter = ($('#notes') && $('#notes').value) || '';
     if (chapter) {
       C.splitSentences(chapter).forEach(function (line) {
-        if (line.length < 30) return;
-        var k = norm(line);
+        /* the outline in the notes panel writes its page as text ("… [p4]"); take that
+         * marker out of the line and use it as the reference, so an answer shows the page
+         * once instead of printing "[p4]" and then a pill beside it */
+        var m = /\s*\[p(\d+)\]\s*$/.exec(line);
+        var page = m ? parseInt(m[1], 10) : 0;
+        var text = m ? line.slice(0, m.index).trim() : line;
+        if (text.length < 30) return;
+        var k = norm(text);
         if (seenText[k]) return;   /* the same line is already a card */
         seenText[k] = 1;
-        pool.push({ src: 'chapter', text: line });
+        pool.push({ src: 'chapter', text: text, page: page });
       });
     }
     /* the imported document itself, page by page: the notes panel holds the outline, so
