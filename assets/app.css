@@ -531,3 +531,6 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .about-grid, .about-foot { grid-template-columns: 1fr; }
   #deck-fx { left: -18px; top: -18px; width: calc(100% + 36px); height: calc(100% + 36px); }
 }
+
+/* a PDF dropped anywhere on the notes panel */
+.pdf-drop { outline: 2px dashed rgba(182, 255, 59, 0.55); outline-offset: -10px; border-radius: 18px; }
