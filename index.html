@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=16" />
-<link rel="stylesheet" href="assets/app.css?v=16" />
-<link rel="stylesheet" href="assets/motion.css?v=16" />
+<link rel="stylesheet" href="assets/styles.css?v=17" />
+<link rel="stylesheet" href="assets/app.css?v=17" />
+<link rel="stylesheet" href="assets/motion.css?v=17" />
 <script>
 /* The intro is decoration, never a gate. It removes itself after at most two seconds, on
  * any input, and on any error - so no failure in the intro, in a font, or in a later
@@ -195,6 +195,18 @@ Mitochondria is the powerhouse of the cell.
 Q: What is osmosis?
 A: The movement of water across a semipermeable membrane.
 Cell membrane (the boundary that controls what enters and leaves)"></textarea>
+                <div class="row" style="margin-top:12px;align-items:center;gap:12px">
+                  <button class="btn btn-ghost btn-sm" id="pdf-pick">Import a PDF</button>
+                  <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden />
+                  <span class="hint" id="pdf-status" role="status" aria-live="polite">Or drag a PDF onto this panel. It is read in this tab and never uploaded.</span>
+                </div>
+                <div class="row" id="pdf-range" style="margin-top:10px;align-items:center;gap:10px;display:none">
+                  <label class="field-label" for="pdf-from" style="margin:0">Pages</label>
+                  <input type="text" inputmode="numeric" id="pdf-from" value="1" style="width:76px" />
+                  <span class="hint" style="margin:0">to</span>
+                  <input type="text" inputmode="numeric" id="pdf-to" value="40" style="width:76px" />
+                  <button class="btn btn-primary btn-sm" id="pdf-read">Read pages</button>
+                </div>
                 <div class="row" style="margin-top:14px">
                   <button class="btn btn-primary btn-sm magnetic" id="build-cards">Build cards</button>
                   <button class="btn btn-ghost btn-sm" id="sample-notes">Use sample notes</button>
@@ -527,13 +539,13 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=16"></script>
-<script src="assets/motion.js?v=16"></script>
-<script src="assets/app.js?v=16"></script>
-<script src="assets/deck3d.js?v=16"></script>
-<script src="assets/orb.js?v=16"></script>
-<script src="assets/entry.js?v=16"></script>
-<script src="assets/page-fx.js?v=16"></script>
-<script src="assets/views.js?v=16"></script>
+<script src="assets/core.js?v=17"></script>
+<script src="assets/motion.js?v=17"></script>
+<script src="assets/app.js?v=17"></script>
+<script src="assets/deck3d.js?v=17"></script>
+<script src="assets/orb.js?v=17"></script>
+<script src="assets/entry.js?v=17"></script>
+<script src="assets/page-fx.js?v=17"></script>
+<script src="assets/views.js?v=17"></script>
 </body>
 </html>
