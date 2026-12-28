@@ -166,7 +166,7 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.02);
+  background: linear-gradient(180deg, rgba(14, 17, 22, 0.97), rgba(9, 11, 15, 0.97));
   transition: border-color 0.3s, transform 0.35s var(--ease-spring), background 0.3s;
   animation: staggerIn 0.5s var(--ease-out) both;
 }
@@ -402,4 +402,96 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .stat-grid { grid-template-columns: 1fr 1fr; }
   .view { padding: 20px 16px; }
   .timer-dial { max-width: 240px; }
+}
+
+/* ---------- deck 3D stage ---------- */
+.deck-stage { position: relative; perspective: 1200px; perspective-origin: 50% 40%; }
+#deck-fx {
+  position: absolute;
+  opacity: 0.55;
+  left: -46px; top: -46px;
+  width: calc(100% + 92px);
+  height: calc(100% + 92px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.9;
+}
+.card-list { position: relative; z-index: 1; transform-style: preserve-3d; }
+.card-row {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.45s cubic-bezier(0.22, 1.2, 0.28, 1), border-color 0.3s, background 0.3s, box-shadow 0.4s, opacity 0.3s;
+  backface-visibility: hidden;
+}
+.card-row.hot {
+  border-color: rgba(118, 185, 0, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(118, 185, 0, 0.2);
+  background: linear-gradient(180deg, rgba(118, 185, 0, 0.09), rgba(255, 255, 255, 0.02));
+}
+.card-row.graded-out {
+  animation: cardOut 0.55s cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
+  pointer-events: none;
+}
+@keyframes cardOut {
+  0% { opacity: 1; transform: translateZ(0) rotateX(0) scale(1); }
+  100% { opacity: 0; transform: translateZ(280px) rotateX(-24deg) rotateY(14deg) scale(0.86); }
+}
+.card-row.enter3d { animation: cardIn3d 0.6s cubic-bezier(0.22, 1.2, 0.28, 1) both; }
+@keyframes cardIn3d {
+  0% { opacity: 0; transform: translateZ(-140px) rotateX(14deg) scale(0.94); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* ---------- about ---------- */
+.about { border-top: 1px solid var(--line); }
+.about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 8px; }
+.about-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 30px 30px 34px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008));
+  overflow: hidden;
+}
+.about-num { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.24em; color: var(--green); }
+.about-card h3 { font-size: 19px; margin: 14px 0 12px; letter-spacing: -0.02em; }
+.about-card p { color: var(--dim); font-size: 14px; line-height: 1.7; }
+.about-foot {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 26px;
+}
+.about-foot div { display: flex; flex-direction: column; gap: 4px; }
+.about-foot b { font-size: 14px; font-weight: 600; }
+.about-foot span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim-2); }
+
+/* ---------- ai rows + disclosure ---------- */
+.ai-rows { margin-top: 18px; display: grid; gap: 8px; }
+.ai-row { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px dashed rgba(255, 255, 255, 0.08); padding-bottom: 8px; }
+.ai-row span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim-2); }
+.ai-row b { font-size: 12.5px; font-weight: 550; color: var(--white); }
+.ai-key { margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.ai-key summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  color: var(--dim);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-key summary::-webkit-details-marker { display: none; }
+.ai-key summary::before { content: "+"; font-family: var(--mono); color: var(--green); }
+.ai-key[open] summary::before { content: "\2212"; }
+.ai-key summary:hover { color: var(--white); }
+.ai-key .pill { font-size: 9px; padding: 2px 7px; }
+.ai-key-body { padding: 0 16px 18px; }
+
+@media (max-width: 900px) {
+  .about-grid, .about-foot { grid-template-columns: 1fr; }
+  #deck-fx { left: -18px; top: -18px; width: calc(100% + 36px); height: calc(100% + 36px); }
 }
