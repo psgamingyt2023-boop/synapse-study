@@ -254,6 +254,16 @@
 
   /* ---------------- intro ---------------- */
   function runIntro() {
+    try {
+      return runIntroInner();
+    } catch (e) {
+      // an intro that throws must still leave a usable page
+      if (window.__introDrop) window.__introDrop();
+      return Promise.resolve();
+    }
+  }
+
+  function runIntroInner() {
     var el = document.getElementById('intro');
     if (!el) { document.body.classList.add('intro-done'); return Promise.resolve(); }
     if (reduce) {
@@ -276,7 +286,7 @@
     }
     var seen = false;
     try { seen = sessionStorage.getItem('synapse.intro') === '1'; } catch (e) {}
-    var duration = seen ? 700 : 2050;
+    var duration = seen ? 600 : 1600;  // always under the page's own two-second cap
 
     return new Promise(function (resolve) {
       var finished = false;
@@ -291,9 +301,9 @@
         resolve();
       }
       setTimeout(finish, duration);
-      window.addEventListener('pointerdown', finish, { once: true });
-      window.addEventListener('keydown', finish, { once: true });
-      window.addEventListener('wheel', finish, { once: true, passive: true });
+      ['pointerdown', 'keydown', 'wheel', 'click', 'touchstart', 'scroll'].forEach(function (t) {
+        try { window.addEventListener(t, finish, { once: true, passive: true }); } catch (e) {}
+      });
     });
   }
 
