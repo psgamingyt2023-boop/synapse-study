@@ -166,6 +166,31 @@ button { font: inherit; color: inherit; }
   align-items: center;
 }
 
+/* The ghosted wordmark: SYNAPSE set huge behind the hero, wider than the viewport so the
+ * word is never seen whole, clipped by .hero so it can never make a horizontal scrollbar.
+ * Pure decoration: aria-hidden, no pointer events, no text selection, behind the content. */
+.hero-mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  font-family: var(--sans);
+  font-weight: 900;
+  font-size: clamp(140px, 23vw, 400px);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: #262d20;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.78) 45%, rgba(0, 0, 0, 0.06) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.78) 45%, rgba(0, 0, 0, 0.06) 100%);
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -261,11 +286,22 @@ html.fx .hero h1 .ch {
 .hero-meta b { color: var(--white); font-weight: 600; }
 
 /* hero visual: orbiting rings */
+/* the orb stage is wider than the 1180 wrap so the rings can run out to ~2.6 sphere
+ * radii; the text column keeps its exact width and its exact left edge, and the extra
+ * width goes to the orb on the right. Nothing here touches the headline or the buttons. */
+.hero .hero-grid {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  margin-left: max(24px, calc((100% - var(--max)) / 2));
+  margin-right: 24px;
+  grid-template-columns: minmax(0, 646px) minmax(0, 1fr);
+}
 .hero-visual {
   position: relative;
-  aspect-ratio: 1;
-  max-width: 460px;
-  justify-self: center;
+  aspect-ratio: 620 / 462;
+  max-width: 600px;
+  justify-self: start;
   width: 100%;
 }
 .orbit-stage { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -491,6 +527,9 @@ html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0
 
 @media (max-width: 900px) {
   .hero-grid { grid-template-columns: 1fr; gap: 44px; }
+  .hero .hero-grid { margin-left: 18px; margin-right: 18px; grid-template-columns: minmax(0, 1fr); }
+  .hero-visual { aspect-ratio: 1 / 1; }
+  .hero-mark { font-size: clamp(96px, 27vw, 220px); }
   .hero-chip.c1 { right: 0; top: 0; }
   .hero-chip.c2 { left: 0; bottom: 6%; }
   .hero-chip.c3 { right: 0; bottom: 30%; }
@@ -628,11 +667,17 @@ html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0
 }
 .welcome-line span { color: var(--green-bright); }
 
+/* The stage box stays short so the hero grid and the headline do not move, and the square
+ * canvas overflows it evenly above and below: a 2.6-sphere-radius ring needs the same
+ * clearance in both axes, and a short wide box would clip it top and bottom. */
 #orb-rig {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
   z-index: 0;
   pointer-events: none;
   background: none;
