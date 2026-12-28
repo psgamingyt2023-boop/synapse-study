@@ -34,9 +34,9 @@
    * radians per second (tiny on purpose), tilt in radians off the screen plane, roll is
    * the in-screen rotation of the whole ellipse. */
   var FLAT = [
-    { rad: 1.72, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.52, lw: 1.1 },
-    { rad: 2.06, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.40, lw: 1.0 },
-    { rad: 2.40, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.30, lw: 1.0 }
+    { rad: 1.72, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.64, lw: 1.2 },
+    { rad: 2.06, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.52, lw: 1.1 },
+    { rad: 2.40, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.40, lw: 1.0 }
   ];
 
   /* moving system: spin is radians per second about the vertical axis; tilt and roll
@@ -47,13 +47,13 @@
       rad: 1.92, spin: 0.72, phase: 0.35,
       tilt: 0.58, tiltAmp: 0.20, tiltRate: 0.131, tiltPhase: 0.0,
       roll: -0.18, rollAmp: 0.12, rollRate: 0.071, rollPhase: 1.4,
-      alpha: 0.95, lw: 1.6
+      alpha: 1.0, lw: 1.7
     },
     {
       rad: 1.56, spin: -0.45, phase: 2.65,
       tilt: 0.94, tiltAmp: 0.26, tiltRate: 0.087, tiltPhase: 2.1,
       roll: 0.42, rollAmp: 0.10, rollRate: 0.053, rollPhase: 0.6,
-      alpha: 0.82, lw: 1.5
+      alpha: 0.9, lw: 1.6
     }
   ];
 
@@ -319,7 +319,7 @@
       v = this.visibility(ring);
       if (v.vis <= 0) { continue; }
       this.strokeRing(ring, v.grow, true,
-        'rgba(150,230,40,' + (ring.alpha * v.vis * 0.13).toFixed(3) + ')', ring.lw * 4.5, R);
+        'rgba(150,230,40,' + (ring.alpha * v.vis * 0.17).toFixed(3) + ')', ring.lw * 4.5, R);
       this.strokeRing(ring, v.grow, true,
         'rgba(206,255,130,' + (ring.alpha * v.vis).toFixed(3) + ')', ring.lw, R);
     }
