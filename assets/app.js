@@ -561,7 +561,14 @@
 
   function pdfStatus(text) {
     var el = document.getElementById('pdf-status');
-    if (el) el.textContent = text || '';
+    if (!el) return;
+    el.textContent = text || '';
+    /* a small fade as the line changes, so progress reads as progress */
+    if (el.classList) {
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+    }
   }
 
   function loadPdfJs() {
