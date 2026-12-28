@@ -191,6 +191,7 @@
       }).join('');
     }
     refreshMeta();
+    if (window.Deck3D) window.Deck3D.enter();
   }
 
   function buildFromNotes(text, opts) {
@@ -334,6 +335,7 @@
     state.cards[i] = graded;
     save();
     refreshMeta();
+    if (window.Deck3D) window.Deck3D.burst();
   }
 
   function manualGrade(g) {
@@ -345,6 +347,7 @@
       state.cards[state.cards.indexOf(card)] = C.grade(card, g);
       save();
       refreshMeta();
+      if (window.Deck3D) window.Deck3D.burst();
     }
     nextQuestion();
   }
@@ -412,7 +415,7 @@
       state.cards = [];
       save();
       renderDeck();
-      renderProgress();
+      if (window.SynapseViews && window.SynapseViews.renderProgress) window.SynapseViews.renderProgress();
       toast('Deck cleared');
     });
 
