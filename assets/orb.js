@@ -34,9 +34,9 @@
    * radians per second (tiny on purpose), tilt in radians off the screen plane, roll is
    * the in-screen rotation of the whole ellipse. */
   var FLAT = [
-    { rad: 1.30, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.62, lw: 1.6 },
-    { rad: 1.68, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.50, lw: 1.5 },
-    { rad: 2.10, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.38, lw: 1.4 }
+    { rad: 1.65, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.62, lw: 1.6 },
+    { rad: 2.10, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.50, lw: 1.5 },
+    { rad: 2.55, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.38, lw: 1.4 }
   ];
 
   /* moving system: spin is radians per second about the vertical axis; tilt and roll
@@ -44,13 +44,13 @@
    * hold the same relative angle. */
   var MOVE = [
     {
-      rad: 1.95, spin: 0.72, phase: 0.35,
+      rad: 2.60, spin: 0.72, phase: 0.35,
       tilt: 0.58, tiltAmp: 0.20, tiltRate: 0.131, tiltPhase: 0.0,
       roll: -0.18, rollAmp: 0.12, rollRate: 0.071, rollPhase: 1.4,
       alpha: 1.0, lw: 2.0
     },
     {
-      rad: 1.62, spin: -0.45, phase: 2.65,
+      rad: 2.05, spin: -0.45, phase: 2.65,
       tilt: 0.94, tiltAmp: 0.26, tiltRate: 0.087, tiltPhase: 2.1,
       roll: 0.42, rollAmp: 0.10, rollRate: 0.053, rollPhase: 0.6,
       alpha: 0.9, lw: 1.8
@@ -144,7 +144,10 @@
   };
 
   Orb.prototype.resize = function () {
-    var rect = this.host.getBoundingClientRect();
+    /* size from the canvas, not the host: the canvas can be taller than the stage box it
+     * sits in (the rings need the same clearance in both axes), and drawing at the host's
+     * size would stretch every circle into an ellipse */
+    var rect = (this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null) || this.host.getBoundingClientRect();
     var w = this.cfg.size || rect.width;
     var h = this.cfg.size || rect.height;
     if (!w || !h) { return; }
@@ -158,7 +161,7 @@
     this.CY = this.H / 2;
     /* the widest ring, with perspective, has to clear the canvas edge */
     var half = Math.min(this.W, this.H) / 2;
-    var widest = 2.10 * 0.98;
+    var widest = 2.70 * 1.04;
     this.R = Math.min(this.W, this.H) * 0.225;
     if (this.R * widest > half - 8) { this.R = (half - 8) / widest; }
     /* a long lens: the spin about the vertical axis does the work, and a strong
@@ -460,7 +463,7 @@
       var self = this;
       try {
         this._ro = new ResizeObserver(function () { self.resize(); });
-        this._ro.observe(this.host);
+        this._ro.observe(this.canvas);
       } catch (e) { this._ro = null; }
     }
     /* stop drawing when the hero scrolls out of view: a school display has no spare
