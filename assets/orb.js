@@ -1,31 +1,69 @@
-/* Synapse — the orb. Four rings, each on its own tilted plane, each turning at its own
- * rate, so no two rings ever hold the same relative angle. Every ring carries one
- * luminous node travelling at its own speed, and the rings pass in front of and behind
- * the sphere by real depth, not by fading.
+/* Synapse — the orb.
  *
- * Plain ES5, 2D canvas, no WebGL, no optional chaining. If this file fails, the CSS
- * rings in the page stay exactly as they are.
+ * Two ring systems, as in the reference the user sent:
+ *   1. Three concentric rings lying almost flat around the sphere, forming a target or
+ *      compass. They barely move; each has its own slight tilt and roll so they never
+ *      sit exactly on top of each other.
+ *   2. Two rings that turn in real 3D: each one rotates about the vertical axis by its
+ *      own clock, then tips about the horizontal axis by its own tilt, and that tilt
+ *      drifts on a third clock of its own. A ring turning about the vertical axis opens
+ *      wide, collapses to a thin near-edge-on line and opens back out — that is the
+ *      motion, not a dot running around a fixed ellipse.
+ *
+ * Five luminous nodes travel on the rings. A faint trail line runs through the sphere's
+ * equator and out past it on both sides. Rings pass in front of and behind the sphere by
+ * real depth: the rear half is dimmed and clipped where the sphere covers it.
+ *
+ * Plain ES5, 2D canvas, no WebGL, no optional chaining. If this file fails, the page is
+ * exactly as it was without it.
  *
  * Component API:
  *   SynapseOrb.mount(hostOrOptions) -> instance
  *   SynapseOrb.configure({ size, glow, speed, colour, particles })
+ *   SynapseOrb.debug() -> per-ring angles and how open each ring is right now
  *   instance.start() / instance.stop() / instance.replay() / instance.destroy()
- * Options: size (px, 0 = fill host), glow (0.2-2), speed (0.2-3), colour (css colour
- * for the rings), particles (count, 0 disables).
+ * Options: size (px, 0 = fill host), glow (0.2-2), speed (0.2-3), colour (css colour for
+ * the rings), particles (count, 0 disables).
  */
 (function () {
   'use strict';
 
   var TAU = Math.PI * 2;
 
-  /* per ring: how far its plane is tipped toward the viewer, its start angle, seconds
-   * per full turn, radius, line brightness, node speed. The four turn values share no
-   * common factor, so the rings drift apart and re-cross instead of marching together. */
-  var RING_DEF = [
-    { tip: 1.14, a0: 0.00, turn: 11.3, rad: 1.62, alpha: 1.00, node: 0.085, node0: 0.4 },
-    { tip: 0.82, a0: 2.10, turn: 16.7, rad: 1.34, alpha: 0.90, node: 0.061, node0: 2.7 },
-    { tip: 1.31, a0: 4.05, turn: 23.9, rad: 1.92, alpha: 0.78, node: 0.043, node0: 4.4 },
-    { tip: 0.64, a0: 5.40, turn: 31.1, rad: 1.10, alpha: 0.64, node: 0.033, node0: 1.2 }
+  /* flat system: near-screen-plane concentric rings. rad is in sphere radii, spin in
+   * radians per second (tiny on purpose), tilt in radians off the screen plane, roll is
+   * the in-screen rotation of the whole ellipse. */
+  var FLAT = [
+    { rad: 1.72, tilt: 0.10, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.42, lw: 1.1 },
+    { rad: 2.06, tilt: 0.17, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.32, lw: 1.0 },
+    { rad: 2.40, tilt: 0.07, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.24, lw: 1.0 }
+  ];
+
+  /* moving system: spin is radians per second about the vertical axis; tilt and roll
+   * each drift on their own clock. Speeds share no common factor, so no two rings ever
+   * hold the same relative angle. */
+  var MOVE = [
+    {
+      rad: 1.92, spin: 0.72, phase: 0.35,
+      tilt: 0.58, tiltAmp: 0.20, tiltRate: 0.131, tiltPhase: 0.0,
+      roll: -0.18, rollAmp: 0.12, rollRate: 0.071, rollPhase: 1.4,
+      alpha: 0.95, lw: 1.6
+    },
+    {
+      rad: 1.56, spin: -0.45, phase: 2.65,
+      tilt: 0.94, tiltAmp: 0.26, tiltRate: 0.087, tiltPhase: 2.1,
+      roll: 0.42, rollAmp: 0.10, rollRate: 0.053, rollPhase: 0.6,
+      alpha: 0.82, lw: 1.5
+    }
+  ];
+
+  /* one node per ring, each travelling at its own rate (radians per second) */
+  var NODES = [
+    { ring: 0, a0: 0.35, rate: 0.115 },
+    { ring: 1, a0: 1.95, rate: -0.085 },
+    { ring: 2, a0: 3.35, rate: 0.062 },
+    { ring: 3, a0: 4.55, rate: 0.205 },
+    { ring: 4, a0: 5.75, rate: -0.148 }
   ];
 
   var DEFAULTS = {
@@ -36,7 +74,7 @@
     particles: 26
   };
 
-  var STEPS = 120;
+  var STEPS = 140;
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -54,7 +92,7 @@
     this.reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.dpr = 1;
     this.W = 1; this.H = 1; this.CX = 0; this.CY = 0;
-    this.R = 1; this.F = 900;
+    this.R = 1; this.F = 400;
     this.t = 0;
     this.running = false;
     this.visible = true;
@@ -62,24 +100,33 @@
     this.last = 0;
     this.rings = [];
     this.parts = [];
-    this.asmStart = 0;       /* wall-clock start of the entry assembly, 0 when idle */
+    this.asmStart = 0;
     this.asmUntil = 0;
-    this.px = 0; this.py = 0; this.hover = 0; this.hoverTarget = 0;
+    this.now = 0;
     this._onResize = this.resize.bind(this);
     this._onVis = this.onVisibility.bind(this);
-    this._onMove = this.onMove.bind(this);
-    this._onLeave = this.onLeave.bind(this);
     this._io = null;
+    this._ro = null;
   }
 
   Orb.prototype.build = function () {
-    var i;
+    var i, d;
     this.rings = [];
-    for (i = 0; i < RING_DEF.length; i++) {
-      var d = RING_DEF[i];
+    for (i = 0; i < FLAT.length; i++) {
+      d = FLAT[i];
       this.rings.push({
-        tip: d.tip, a0: d.a0, w: TAU / d.turn, rad: d.rad, alpha: d.alpha,
-        node: d.node, node0: d.node0, delay: i * 130
+        kind: 'flat', rad: d.rad, tilt: d.tilt, tiltAmp: 0, tiltRate: 0, tiltPhase: 0,
+        roll: d.roll, rollAmp: 0, rollRate: 0, rollPhase: 0,
+        spin: d.spin, phase: d.phase, alpha: d.alpha, lw: d.lw, delay: 0
+      });
+    }
+    for (i = 0; i < MOVE.length; i++) {
+      d = MOVE[i];
+      this.rings.push({
+        kind: 'move', rad: d.rad, tilt: d.tilt, tiltAmp: d.tiltAmp, tiltRate: d.tiltRate,
+        tiltPhase: d.tiltPhase, roll: d.roll, rollAmp: d.rollAmp, rollRate: d.rollRate,
+        rollPhase: d.rollPhase, spin: d.spin, phase: d.phase, alpha: d.alpha, lw: d.lw,
+        delay: 160 + i * 170
       });
     }
     this.parts = [];
@@ -109,49 +156,92 @@
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.CX = this.W / 2;
     this.CY = this.H / 2;
-    /* keep every ring and the bloom clear of the canvas edge, so nothing is ever cut
-     * by a straight line and the canvas never paints a box of its own */
+    /* the widest ring, with perspective, has to clear the canvas edge */
     var half = Math.min(this.W, this.H) / 2;
-    var maxR = half - 10;
-    var widest = 1.92;
-    this.R = Math.min(this.W, this.H) * 0.225;
-    if (this.R * widest > maxR * 0.92) { this.R = (maxR * 0.92) / widest; }
-    this.F = Math.min(this.W, this.H) * 2.0;
+    var widest = 2.40 * 1.36;
+    this.R = Math.min(this.W, this.H) * 0.148;
+    if (this.R * widest > half - 8) { this.R = (half - 8) / widest; }
+    this.F = Math.max(this.R * 6.5, 240);
     if (this.reduce) { this.draw(0); }
   };
 
-  /* a point on a ring: circle, tipped toward the viewer, then swept about the view
-   * axis by that ring's own angle. The sweep is what the eye reads as a ring turning
-   * through 360 degrees, and the tip decides how much of the ellipse it shows. */
+  /* a point on a ring: circle in the screen plane, spun about the vertical axis, tipped
+   * about the horizontal axis, rolled in the screen plane, then perspective-projected.
+   * z > 0 is toward the viewer. */
   Orb.prototype.point = function (ring, ang, grow, out) {
-    var sp = this.cfg.speed;
-    var t = this.t * sp;
-    var cx = Math.cos(ang) * ring.rad * this.R * grow;
-    var cy = Math.sin(ang) * ring.rad * this.R * grow;
-    var ct = Math.cos(ring.tip), st = Math.sin(ring.tip);
-    var y1 = cy * ct;
-    var z1 = cy * st;
-    var th = ring.a0 + t * ring.w + this.hover * 0.28;
-    var c2 = Math.cos(th), s2 = Math.sin(th);
-    var x2 = cx * c2 - y1 * s2;
-    var y2 = cx * s2 + y1 * c2;
-    var sc = this.F / (this.F + z1);
-    out.x = this.CX + x2 * sc;
-    out.y = this.CY + y2 * sc;
-    out.z = z1;
+    var t = this.t * this.cfg.speed;
+    var rad = ring.rad * this.R * (grow || 1);
+    var x0 = Math.cos(ang) * rad;
+    var y0 = Math.sin(ang) * rad;
+
+    var phi = ring.phase + t * ring.spin;
+    var cp = Math.cos(phi), sp = Math.sin(phi);
+    var x1 = x0 * cp;
+    var z1 = -x0 * sp;
+    var y1 = y0;
+
+    var psi = ring.tilt + ring.tiltAmp * Math.sin(t * ring.tiltRate + ring.tiltPhase);
+    var cs = Math.cos(psi), ss = Math.sin(psi);
+    var y2 = y1 * cs - z1 * ss;
+    var z2 = y1 * ss + z1 * cs;
+    var x2 = x1;
+
+    var rl = ring.roll + ring.rollAmp * Math.sin(t * ring.rollRate + ring.rollPhase);
+    var cr = Math.cos(rl), sr = Math.sin(rl);
+    var x3 = x2 * cr - y2 * sr;
+    var y3 = x2 * sr + y2 * cr;
+
+    var sc = this.F / (this.F - z2);
+    out.x = this.CX + x3 * sc;
+    out.y = this.CY - y3 * sc;
+    out.z = z2;
     out.s = sc;
     return out;
   };
 
-  Orb.prototype.behindSphere = function (x, y, z, rad) {
-    if (z <= 0) { return false; }
+  Orb.prototype.hiddenBySphere = function (x, y, z, rad) {
+    if (z >= 0) { return false; }
     var dx = x - this.CX, dy = y - this.CY;
-    return (dx * dx + dy * dy) < (rad * rad * 0.94);
+    return (dx * dx + dy * dy) < (rad * rad * 0.93);
+  };
+
+  Orb.prototype.visibility = function (ring) {
+    if (!this.asmUntil) { return { vis: 1, grow: 1 }; }
+    var el = this.now - this.asmStart - ring.delay;
+    var vis = el <= 0 ? 0.25 : clamp(el / 560, 0.25, 1);
+    return { vis: vis, grow: 1 + (1 - vis) * 1.05 };
+  };
+
+  /* one ring, one pass, drawn as a few long paths instead of one stroke per segment:
+   * the same picture with a fraction of the canvas calls, which matters on a weak
+   * machine. wantFront draws the half in front of the sphere, otherwise the half behind
+   * it, clipped where the sphere covers it. */
+  Orb.prototype.strokeRing = function (ring, grow, wantFront, colour, width, sphereR) {
+    var ctx = this.ctx, j, on = false;
+    var A = this._a || (this._a = {});
+    var B = this._b || (this._b = {});
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    for (j = 0; j < STEPS; j++) {
+      this.point(ring, (j / STEPS) * TAU, grow, A);
+      this.point(ring, ((j + 1) / STEPS) * TAU, grow, B);
+      var mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mz = (A.z + B.z) / 2;
+      var draw = wantFront
+        ? (mz >= 0)
+        : (mz < 0 && !this.hiddenBySphere(mx, my, mz, sphereR));
+      if (draw) {
+        if (!on) { ctx.beginPath(); ctx.moveTo(A.x, A.y); on = true; }
+        ctx.lineTo(B.x, B.y);
+      } else if (on) {
+        ctx.stroke();
+        on = false;
+      }
+    }
+    if (on) { ctx.stroke(); }
   };
 
   Orb.prototype.draw = function (dt) {
-    var i, j, ring, vis, grow, ctx = this.ctx;
-    if (!this.now) { this.now = (window.performance && performance.now) ? performance.now() : 0; }
+    var i, j, ring, v, ctx = this.ctx;
     var t = this.t;
     var breathe = this.reduce ? 1 : (1 + 0.028 * Math.sin(t * 0.85));
     var R = this.R * breathe;
@@ -177,25 +267,31 @@
       }
     }
 
-    /* ---- rear arcs: dim, and hidden where the sphere covers them ---- */
+    /* ---- the faint equator trail, out past the sphere on both sides ---- */
+    var ex0 = this.CX - R * 2.75, ex1 = this.CX + R * 2.75;
+    var hole = R * 1.02;
+    var lg = ctx.createLinearGradient(ex0, this.CY, ex1, this.CY);
+    lg.addColorStop(0, 'rgba(150,220,60,0)');
+    lg.addColorStop(0.22, 'rgba(150,220,60,0.24)');
+    lg.addColorStop(0.5, 'rgba(190,255,110,0.30)');
+    lg.addColorStop(0.78, 'rgba(150,220,60,0.24)');
+    lg.addColorStop(1, 'rgba(150,220,60,0)');
+    ctx.strokeStyle = lg;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ex0, this.CY);
+    ctx.lineTo(this.CX - hole, this.CY);
+    ctx.moveTo(this.CX + hole, this.CY);
+    ctx.lineTo(ex1, this.CY);
+    ctx.stroke();
+
+    /* ---- rear halves: dim, clipped where the sphere covers them ---- */
     for (i = 0; i < this.rings.length; i++) {
       ring = this.rings[i];
-      vis = 1; grow = 1;
-      if (this.asmUntil) {
-        var el = this.now - this.asmStart - ring.delay;
-        vis = el <= 0 ? 0.25 : clamp(el / 560, 0.25, 1);
-        grow = 1 + (1 - vis) * 1.1;
-      }
-      if (vis <= 0) { continue; }
-      ctx.lineWidth = 1.3;
-      for (j = 0; j < STEPS; j++) {
-        this.point(ring, (j / STEPS) * TAU, grow, A);
-        this.point(ring, ((j + 1) / STEPS) * TAU, grow, B);
-        if ((A.z + B.z) / 2 <= 0) { continue; }
-        if (this.behindSphere((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2, R)) { continue; }
-        ctx.strokeStyle = 'rgba(122,196,32,' + (ring.alpha * vis * 0.34).toFixed(3) + ')';
-        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-      }
+      v = this.visibility(ring);
+      if (v.vis <= 0) { continue; }
+      this.strokeRing(ring, v.grow, false,
+        'rgba(120,190,40,' + (ring.alpha * v.vis * 0.34).toFixed(3) + ')', ring.lw, R);
     }
 
     /* ---- the sphere, breathing in place ---- */
@@ -217,53 +313,38 @@
     ctx.fillStyle = bl;
     ctx.beginPath(); ctx.arc(this.CX, this.CY, br, 0, TAU); ctx.fill();
 
-    /* ---- front arcs: bright, drawn over the sphere ---- */
+    /* ---- front halves: bright, over the sphere ---- */
     for (i = 0; i < this.rings.length; i++) {
       ring = this.rings[i];
-      vis = 1; grow = 1;
-      if (this.asmUntil) {
-        var e2 = this.now - this.asmStart - ring.delay;
-        vis = e2 <= 0 ? 0.25 : clamp(e2 / 560, 0.25, 1);
-        grow = 1 + (1 - vis) * 1.1;
-      }
-      if (vis <= 0) { continue; }
-      for (var pass = 0; pass < 2; pass++) {
-        ctx.lineWidth = pass ? 2.4 : 6.5;
-        for (j = 0; j < STEPS; j++) {
-          this.point(ring, (j / STEPS) * TAU, grow, A);
-          this.point(ring, ((j + 1) / STEPS) * TAU, grow, B);
-          if ((A.z + B.z) / 2 > 0) { continue; }
-          ctx.strokeStyle = pass
-            ? 'rgba(206,255,130,' + (ring.alpha * vis).toFixed(3) + ')'
-            : 'rgba(150,230,40,' + (ring.alpha * vis * 0.16).toFixed(3) + ')';
-          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-        }
-      }
+      v = this.visibility(ring);
+      if (v.vis <= 0) { continue; }
+      this.strokeRing(ring, v.grow, true,
+        'rgba(150,230,40,' + (ring.alpha * v.vis * 0.13).toFixed(3) + ')', ring.lw * 4.5, R);
+      this.strokeRing(ring, v.grow, true,
+        'rgba(206,255,130,' + (ring.alpha * v.vis).toFixed(3) + ')', ring.lw, R);
     }
 
-    /* ---- one luminous node per ring, each at its own rate ---- */
-    for (i = 0; i < this.rings.length; i++) {
-      ring = this.rings[i];
-      vis = 1; grow = 1;
-      if (this.asmUntil) {
-        var e3 = this.now - this.asmStart - ring.delay;
-        vis = e3 <= 0 ? 0.25 : clamp(e3 / 560, 0.25, 1);
-        grow = 1 + (1 - vis) * 1.1;
-      }
-      if (vis <= 0) { continue; }
-      var ang = ring.node0 + this.t * this.cfg.speed * ring.node * TAU;
-      this.point(ring, ang, grow, A);
-      if (this.behindSphere(A.x, A.y, A.z, R)) { continue; }
-      var front = A.z <= 0;
-      var sz = (front ? 3.8 : 2.6) * clamp(A.s, 0.85, 1.25);
-      var ng = ctx.createRadialGradient(A.x, A.y, 0, A.x, A.y, sz * 5);
+    /* ---- the travelling nodes ---- */
+    var nodeR = Math.max(2.0, R * 0.036);
+    for (i = 0; i < NODES.length; i++) {
+      var nd = NODES[i];
+      ring = this.rings[nd.ring];
+      if (!ring) { continue; }
+      v = this.visibility(ring);
+      if (v.vis <= 0) { continue; }
+      var ang = nd.a0 + t * nd.rate;
+      this.point(ring, ang, v.grow, A);
+      if (this.hiddenBySphere(A.x, A.y, A.z, R)) { continue; }
+      var front = A.z >= 0;
+      var sz = nodeR * clamp(A.s, 0.85, 1.2) * (front ? 1 : 0.72);
+      var ng = ctx.createRadialGradient(A.x, A.y, 0, A.x, A.y, sz * 3.6);
       ng.addColorStop(0, 'rgba(255,255,255,0.98)');
-      ng.addColorStop(0.28, 'rgba(198,255,90,' + (front ? 0.85 : 0.4).toFixed(2) + ')');
+      ng.addColorStop(0.26, 'rgba(214,255,140,' + (front ? 0.9 : 0.4).toFixed(2) + ')');
       ng.addColorStop(1, 'rgba(118,185,0,0)');
       ctx.fillStyle = ng;
-      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 5, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.98)';
-      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 0.55, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 3.6, 0, TAU); ctx.fill();
+      ctx.fillStyle = front ? 'rgba(255,255,255,1)' : 'rgba(214,255,150,0.55)';
+      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 0.62, 0, TAU); ctx.fill();
     }
   };
 
@@ -274,7 +355,6 @@
     this.now = (window.performance && performance.now) ? performance.now() : now;
     if (this.asmUntil && this.now > this.asmUntil) { this.asmUntil = 0; }
     this.t += dt / 1000;
-    this.hover += (this.hoverTarget - this.hover) * 0.06;
     this.draw(dt);
     var self = this;
     this.raf = window.requestAnimationFrame(function (ts) { self.frame(ts); });
@@ -318,25 +398,43 @@
     return this;
   };
 
+  /* how open each ring is right now: 1 is face-on, 0 is a perfect edge-on line. Used to
+   * prove from the page itself that a ring really does collapse and reopen. */
+  Orb.prototype.debug = function () {
+    var A = {};
+    var out = [];
+    for (var i = 0; i < this.rings.length; i++) {
+      var ring = this.rings[i];
+      var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+      for (var j = 0; j < 96; j++) {
+        this.point(ring, (j / 96) * TAU, 1, A);
+        if (A.x < minX) { minX = A.x; }
+        if (A.x > maxX) { maxX = A.x; }
+        if (A.y < minY) { minY = A.y; }
+        if (A.y > maxY) { maxY = A.y; }
+      }
+      var w = maxX - minX, h = maxY - minY;
+      out.push({
+        kind: ring.kind,
+        rad: ring.rad,
+        spinDeg: +((ring.phase + this.t * this.cfg.speed * ring.spin) * 180 / Math.PI).toFixed(1),
+        tiltDeg: +((ring.tilt + ring.tiltAmp * Math.sin(this.t * this.cfg.speed * ring.tiltRate + ring.tiltPhase)) * 180 / Math.PI).toFixed(1),
+        w: Math.round(w),
+        h: Math.round(h),
+        open: +((w < h ? w : h) / (w < h ? h : w) || 0).toFixed(3)
+      });
+    }
+    return { t: +this.t.toFixed(2), R: Math.round(this.R), rings: out };
+  };
+
   Orb.prototype.onVisibility = function () {
     if (document.hidden) { this.stop(); }
     else { this.start(); }
   };
 
-  Orb.prototype.onMove = function (e) {
-    var r = this.host.getBoundingClientRect();
-    this.px = e.clientX - r.left;
-    this.py = e.clientY - r.top;
-    this.hoverTarget = 1;
-  };
-
-  Orb.prototype.onLeave = function () { this.hoverTarget = 0; };
-
   Orb.prototype.bind = function () {
     window.addEventListener('resize', this._onResize, { passive: true });
     document.addEventListener('visibilitychange', this._onVis);
-    this.host.addEventListener('mousemove', this._onMove, { passive: true });
-    this.host.addEventListener('mouseleave', this._onLeave, { passive: true });
     if (window.ResizeObserver) {
       var self = this;
       try {
@@ -364,8 +462,6 @@
     this.stop();
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVis);
-    this.host.removeEventListener('mousemove', this._onMove);
-    this.host.removeEventListener('mouseleave', this._onLeave);
     if (this._ro) { try { this._ro.disconnect(); } catch (e) {} this._ro = null; }
     if (this._io) { try { this._io.disconnect(); } catch (e) {} this._io = null; }
     return this;
@@ -393,9 +489,10 @@
   api.stop = function () { if (instance) { instance.stop(); } return instance; };
   api.replay = function () { if (instance) { instance.replay(); } return instance; };
   api.configure = function (opts) { if (instance) { instance.configure(opts); } return instance; };
+  api.debug = function () { return instance ? instance.debug() : null; };
   api.destroy = function () { if (instance) { instance.destroy(); instance = null; } };
   api.ready = true;
   window.SynapseOrb = api;
 
-  try { api.init(); } catch (e) { /* the CSS rings stay in place */ }
+  try { api.init(); } catch (e) { /* the page is unchanged if this fails */ }
 })();
