@@ -553,6 +553,21 @@
     setTimeout(cb, 230);
   }
 
+  /* The hidden states for text reveals are opt-in: they apply only from here, so a
+   * motion layer that never loads, or that throws before this line, leaves every word
+   * on the page readable. Nothing on this page is invisible because an animation was
+   * supposed to clear it. */
+  function forceVisible() {
+    try {
+      document.documentElement.classList.remove('fx');
+      var els = document.querySelectorAll('.reveal, .line, .assemble, .section-head');
+      Array.prototype.forEach.call(els, function (el) { el.classList.add('in'); });
+    } catch (e) { /* visible is the default without the class anyway */ }
+  }
+  window.__synapseForceVisible = forceVisible;
+  try { document.documentElement.classList.add('fx'); } catch (e) {}
+  setTimeout(forceVisible, 1800);
+
   bindPointer();
 
   window.SynapseMotion = {
