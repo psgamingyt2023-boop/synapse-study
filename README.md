@@ -11,7 +11,7 @@ A study tool that runs entirely in your browser. Paste notes, get flashcards, ge
 - **Spaced repetition.** Each card carries its own ease and interval (an SM-2 flavoured scheduler). Strong recall pushes a card weeks out; a miss pulls it back to ten minutes. Progress is saved in `localStorage`, so a reload keeps everything.
 - **Focus timer.** 25-minute focus sessions and 5-minute breaks. Finished sessions are logged and counted.
 - **Progress dashboard.** Cards, mastered count, recall accuracy, focused minutes, day streak, a 28-day study map and a deck breakdown, all computed from what you actually did.
-- **Optional AI helper.** Bring your own NVIDIA API key. It stays in this browser's `localStorage` and requests go straight from your browser to NVIDIA. With no key, everything above still works.
+- **AI helper that needs no key.** Two free public model routes are tried in order (BlockRun, then Pollinations) with no key and no account. If both are unreachable or rate limited, the AI tab says so in one line and everything else keeps working. A personal NVIDIA key can be added as an optional override; it stays in this browser only.
 
 ## Run it
 
@@ -33,12 +33,13 @@ python3 -m http.server 8000
 
 No build step and no Actions workflow needed. `.nojekyll` is included so GitHub serves the files as-is.
 
-## AI key (optional)
+## AI helper
 
-- Get a free key at <https://build.nvidia.com>.
-- Open the **AI helper** tab, paste it, press **Save key**.
-- It is stored only in this browser, and only sent to `integrate.api.nvidia.com`. **No key is written into the code**, and the site works with no key at all.
-- Two jobs: turn your notes into cards, and explain a card you keep missing.
+Two jobs: turn your notes into cards, and explain a card you keep missing.
+
+- **Default: no key, no account.** The page calls a free public model (Pollinations' OpenAI-compatible endpoint). Nothing is installed, nothing is signed up for.
+- Free tiers are shared and rate limited, so a request can fail. When it does, the tab says so in one sentence and the rest of the site is unaffected.
+- **Optional override:** paste your own NVIDIA key in the AI tab and the requests go to NVIDIA instead. It is stored in this browser only. **No key is ever written into the code or committed.**
 
 ## Keyboard
 
@@ -65,5 +66,6 @@ assets/views.js     timer, dashboard, AI panel, boot
 ## Notes
 
 - Everything is client-side. Clearing your browser storage clears your deck.
+- The AI panel needs a network. On a school network that blocks outbound API calls, it will say so and the study tools keep working offline.
 - **Reset demo data** in the footer restores the sample deck and history.
 - Motion respects `prefers-reduced-motion`.
