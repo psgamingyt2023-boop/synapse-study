@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Synapse — turn notes into memory</title>
+<meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
+<meta name="theme-color" content="#05060a" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/styles.css" />
+<link rel="stylesheet" href="assets/app.css" />
+</head>
+<body>
+<canvas id="bg-canvas" aria-hidden="true"></canvas>
+<div class="grain-line" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true"></span>
+      Synapse
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#studio">Studio</a>
+      <a href="#how">How it works</a>
+      <a href="#progress-anchor">Progress</a>
+    </nav>
+    <button class="nav-cta" id="nav-cta">Open studio</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Study system · v1.0</div>
+        <h1 id="hero-title">
+          <span class="line" data-line>Turn notes</span>
+          <span class="line" data-line>into <em>memory</em>.</span>
+        </h1>
+        <p class="hero-sub">
+          Paste what you have to learn. Synapse pulls it apart into flashcards, quizzes you until it
+          sticks, then schedules every card for the moment you were about to forget it.
+          <strong>Everything runs in this tab</strong> — no account, no upload, no server.
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary magnetic" id="hero-start">Start studying</button>
+          <button class="btn btn-ghost magnetic" id="hero-demo">Load a sample deck</button>
+        </div>
+        <div class="hero-meta">
+          <span><b id="meta-cards">0</b> cards</span>
+          <span><b id="meta-due">0</b> due now</span>
+          <span><b id="meta-streak">0</b> day streak</span>
+        </div>
+      </div>
+      <div class="hero-visual" id="hero-visual" aria-hidden="true">
+        <div class="orbit-stage">
+          <div class="orbit o1"><span></span></div>
+          <div class="orbit o2"><span></span></div>
+          <div class="orbit o3"><span></span></div>
+          <div class="orbit o4"><span></span></div>
+          <div class="core"></div>
+        </div>
+        <div class="hero-chip c1"><b>SM-2</b> scheduler</div>
+        <div class="hero-chip c2"><b id="chip-due">0</b> due today</div>
+        <div class="hero-chip c3"><b>local</b> storage only</div>
+      </div>
+    </div>
+    <div class="scroll-cue"><span>scroll</span><i></i></div>
+  </section>
+
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track">
+      <span>Notes to flashcards</span><span>Spaced repetition</span><span>Quiz streaks</span><span>Focus sessions</span><span>Real progress numbers</span><span>Optional NVIDIA AI</span>
+      <span>Notes to flashcards</span><span>Spaced repetition</span><span>Quiz streaks</span><span>Focus sessions</span><span>Real progress numbers</span><span>Optional NVIDIA AI</span>
+    </div>
+  </div>
+
+  <section class="studio" id="studio">
+    <div class="wrap">
+      <div class="studio-frame">
+        <div class="studio-bar">
+          <div class="studio-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="studio-title">synapse · study console</span>
+          <span class="studio-status"><span class="live"></span> <span id="status-line">ready</span></span>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Studio views">
+          <button class="tab" role="tab" id="tab-deck" aria-controls="view-deck" aria-selected="true">Notes &amp; cards <span class="badge" id="tab-deck-badge">0</span></button>
+          <button class="tab" role="tab" id="tab-quiz" aria-controls="view-quiz" aria-selected="false">Quiz <span class="badge" id="tab-quiz-badge">0</span></button>
+          <button class="tab" role="tab" id="tab-timer" aria-controls="view-timer" aria-selected="false">Focus</button>
+          <button class="tab" role="tab" id="tab-progress" aria-controls="view-progress" aria-selected="false">Progress</button>
+          <button class="tab" role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false">AI helper</button>
+        </div>
+
+        <div class="views">
+          <!-- DECK -->
+          <section class="view active" id="view-deck" role="tabpanel" aria-labelledby="tab-deck">
+            <div class="panel-head">
+              <div>
+                <h3>Notes in, cards out</h3>
+                <p>Paste notes, a chapter summary, or a list of definitions. One card per idea.</p>
+              </div>
+              <span class="note-count" id="deck-count">0 cards</span>
+            </div>
+            <div class="split">
+              <div>
+                <label class="field-label" for="notes">Your notes</label>
+                <textarea id="notes" placeholder="Photosynthesis: the process plants use to turn light into chemical energy.
+Mitochondria is the powerhouse of the cell.
+Q: What is osmosis?
+A: The movement of water across a semipermeable membrane.
+Cell membrane (the boundary that controls what enters and leaves)"></textarea>
+                <div class="row" style="margin-top:14px">
+                  <button class="btn btn-primary btn-sm magnetic" id="build-cards">Build cards</button>
+                  <button class="btn btn-ghost btn-sm" id="sample-notes">Use sample notes</button>
+                  <button class="btn btn-ghost btn-sm" id="clear-deck">Clear deck</button>
+                </div>
+                <p class="hint" style="margin-top:14px">Understands <code>term: meaning</code>, <code>Q:</code>/<code>A:</code> pairs, <code>term - meaning</code>, <code>term (meaning)</code>, <code>X is Y</code>, and falls back to fill-the-blank for plain prose.</p>
+                <div class="mini-stats">
+                  <div class="mini-stat"><b id="mini-due">0</b><span>due now</span></div>
+                  <div class="mini-stat"><b id="mini-mastered">0</b><span>mastered</span></div>
+                  <div class="mini-stat"><b id="mini-accuracy">0%</b><span>accuracy</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="deck-toolbar">
+                  <span class="field-label" style="margin:0">Deck</span>
+                  <span class="pill due" id="pill-due">0 due</span>
+                  <span class="pill mastered" id="pill-mastered">0 mastered</span>
+                  <button class="btn btn-ghost btn-sm" id="study-now" style="margin-left:auto">Study due</button>
+                </div>
+                <div class="card-list" id="card-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- QUIZ -->
+          <section class="view" id="view-quiz" role="tabpanel" aria-labelledby="tab-quiz">
+            <div id="quiz-live">
+              <div class="quiz-top">
+                <div class="quiz-progress">
+                  <div class="ring" aria-hidden="true">
+                    <svg viewBox="0 0 54 54" width="54" height="54">
+                      <circle class="track" cx="27" cy="27" r="23"></circle>
+                      <circle class="bar" id="quiz-ring" cx="27" cy="27" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"></circle>
+                    </svg>
+                    <span class="val" id="quiz-ring-val">0%</span>
+                  </div>
+                  <div>
+                    <div class="q-kicker">question <span id="quiz-index">1</span> / <span id="quiz-total">10</span></div>
+                    <div class="streak">streak <b id="quiz-streak">0</b></div>
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="pill" id="quiz-mode">multiple choice</span>
+                  <button class="btn btn-ghost btn-sm" id="quiz-restart">Restart</button>
+                </div>
+              </div>
+              <div class="quiz-shell" style="margin-top:22px">
+                <div class="q-card">
+                  <div class="q-kicker" id="q-kind">recall</div>
+                  <div class="q-text" id="q-text">Add cards to start a quiz.</div>
+                </div>
+                <div class="options" id="q-options"></div>
+                <div class="answer-type" id="q-typed" style="display:none">
+                  <input type="text" id="typed-answer" placeholder="Type the answer, press Enter" autocomplete="off" />
+                  <button class="btn btn-primary btn-sm" id="submit-typed">Check</button>
+                </div>
+                <div class="feedback" id="q-feedback"></div>
+                <div class="grade-row" id="grade-row" style="display:none">
+                  <button class="grade g-again" data-grade="again">Again</button>
+                  <button class="grade g-hard" data-grade="hard">Hard</button>
+                  <button class="grade g-good" data-grade="good">Good</button>
+                  <button class="grade g-easy" data-grade="easy">Easy</button>
+                </div>
+                <div class="row" style="justify-content:space-between">
+                  <button class="btn btn-ghost btn-sm" id="quiz-skip">Skip</button>
+                  <button class="btn btn-primary btn-sm magnetic" id="quiz-next" style="display:none">Next card</button>
+                </div>
+                <div class="row" style="gap:8px">
+                  <span class="kbd">1–4 answer</span>
+                  <span class="kbd">enter next</span>
+                  <span class="kbd">space grades good</span>
+                </div>
+              </div>
+            </div>
+            <div id="quiz-result" style="display:none"></div>
+          </section>
+
+          <!-- TIMER -->
+          <section class="view" id="view-timer" role="tabpanel" aria-labelledby="tab-timer">
+            <div class="panel-head">
+              <div>
+                <h3>Focus sessions</h3>
+                <p>One card at a time. Every finished session is logged against your real numbers.</p>
+              </div>
+              <span class="pill" id="today-minutes">0m today</span>
+            </div>
+            <div class="timer-grid">
+              <div>
+                <div class="timer-dial">
+                  <svg viewBox="0 0 200 200">
+                    <defs>
+                      <linearGradient id="timerGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#b6ff3b" />
+                        <stop offset="100%" stop-color="#76b900" />
+                      </linearGradient>
+                    </defs>
+                    <circle class="track" cx="100" cy="100" r="88"></circle>
+                    <circle class="bar" id="timer-bar" cx="100" cy="100" r="88" stroke-dasharray="552.9" stroke-dashoffset="0"></circle>
+                  </svg>
+                  <div class="timer-read">
+                    <div class="timer-mode" id="timer-mode">focus · 25 min</div>
+                    <div class="timer-time" id="timer-time">25:00</div>
+                  </div>
+                </div>
+                <div class="timer-controls">
+                  <button class="btn btn-primary btn-sm magnetic" id="timer-toggle">Start focus</button>
+                  <button class="btn btn-ghost btn-sm" id="timer-reset">Reset</button>
+                  <button class="btn btn-ghost btn-sm" id="timer-mode-btn">Break 5</button>
+                </div>
+              </div>
+              <div>
+                <span class="field-label">Session history</span>
+                <div class="bars" id="session-bars"></div>
+                <div class="session-list" id="session-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- PROGRESS -->
+          <section class="view" id="view-progress" role="tabpanel" aria-labelledby="tab-progress">
+            <span id="progress-anchor"></span>
+            <div class="panel-head">
+              <div>
+                <h3>What you actually know</h3>
+                <p>Counted from your cards, your answers and your sessions. Not a guess.</p>
+              </div>
+              <span class="pill" id="progress-updated">live</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat"><b id="s-cards">0</b><span>cards in deck</span><small id="s-cards-note">paste notes to begin</small></div>
+              <div class="stat"><b id="s-mastered">0</b><span>mastered</span><small id="s-mastered-note">21-day interval</small></div>
+              <div class="stat"><b id="s-accuracy">0%</b><span>recall accuracy</span><small id="s-accuracy-note">no reviews yet</small></div>
+              <div class="stat"><b id="s-minutes">0m</b><span>focused time</span><small id="s-minutes-note">0 sessions</small></div>
+            </div>
+            <div class="mastery">
+              <div class="ring" style="width:130px;height:130px">
+                <svg viewBox="0 0 54 54" width="130" height="130">
+                  <circle class="track" cx="27" cy="27" r="23"></circle>
+                  <circle class="bar" id="mastery-ring" cx="27" cy="27" r="23" stroke-dasharray="144.5" stroke-dashoffset="144.5"></circle>
+                </svg>
+                <span class="val" id="mastery-val" style="font-size:16px">0%</span>
+              </div>
+              <div>
+                <span class="field-label">Study map · last 28 days</span>
+                <div class="heat" id="heat"></div>
+                <div class="row" style="margin-top:18px;gap:20px">
+                  <span class="note-count">due now <b id="s-due" style="color:var(--green-bright)">0</b></span>
+                  <span class="note-count">learning <b id="s-learning" style="color:var(--white)">0</b></span>
+                  <span class="note-count">new <b id="s-fresh" style="color:var(--white)">0</b></span>
+                  <span class="note-count">day streak <b id="s-streak" style="color:var(--green-bright)">0</b></span>
+                </div>
+                <div class="note-count" id="next-review" style="margin-top:14px;color:var(--dim-2)">next review —</div>
+                <div class="breakdown">
+                  <span class="field-label">Deck breakdown</span>
+                  <div class="segbar"><i class="m" id="seg-m" style="width:0%"></i><i class="l" id="seg-l" style="width:0%"></i><i class="n" id="seg-n" style="width:100%"></i></div>
+                  <div class="legend">
+                    <span><i class="m"></i>mastered <b id="leg-m">0</b></span>
+                    <span><i class="l"></i>learning <b id="leg-l">0</b></span>
+                    <span><i class="n"></i>new <b id="leg-n">0</b></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- AI -->
+          <section class="view" id="view-ai" role="tabpanel" aria-labelledby="tab-ai">
+            <div class="panel-head">
+              <div>
+                <h3>AI helper <span class="pill" style="vertical-align:middle">optional</span></h3>
+                <p>Bring your own NVIDIA key. It stays in this browser and is sent straight to NVIDIA.</p>
+              </div>
+            </div>
+            <div class="ai-grid">
+              <div class="ai-box">
+                <h4>Your key</h4>
+                <p>Stored in this browser's localStorage only. Nothing is shipped with this site, and no key is ever written into the code.</p>
+                <div style="margin-top:16px">
+                  <label class="field-label" for="ai-key">NVIDIA API key</label>
+                  <input type="password" id="ai-key" placeholder="nvapi-..." autocomplete="off" spellcheck="false" />
+                </div>
+                <div style="margin-top:12px">
+                  <label class="field-label" for="ai-model">Model</label>
+                  <select id="ai-model">
+                    <option value="meta/llama-3.1-8b-instruct">meta/llama-3.1-8b-instruct</option>
+                    <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
+                    <option value="nvidia/llama-3.1-nemotron-70b-instruct">nvidia/llama-3.1-nemotron-70b-instruct</option>
+                    <option value="mistralai/mistral-nemo-12b-instruct">mistralai/mistral-nemo-12b-instruct</option>
+                  </select>
+                </div>
+                <div class="row" style="margin-top:14px">
+                  <button class="btn btn-primary btn-sm magnetic" id="ai-save">Save key</button>
+                  <button class="btn btn-ghost btn-sm" id="ai-forget">Forget key</button>
+                </div>
+                <p class="hint" style="margin-top:14px">Get a free key at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>. Without a key every other part of Synapse still works.</p>
+              </div>
+              <div class="ai-box">
+                <h4>What it can do</h4>
+                <p>Two jobs, both optional: turn the notes in the first tab into cards, and explain a card you keep failing.</p>
+                <div class="row" style="margin-top:16px">
+                  <button class="btn btn-primary btn-sm magnetic" id="ai-cards">Cards from my notes</button>
+                  <button class="btn btn-ghost btn-sm" id="ai-explain">Explain hardest card</button>
+                </div>
+                <div class="ai-out" id="ai-out">No key loaded. Everything else still works.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">The method</div>
+        <h2>Three loops that make things stick.</h2>
+        <p>Reading notes feels like learning. Recalling them is learning. Synapse forces the second one, then keeps the timing honest.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature reveal" style="--d:0ms">
+          <div class="num">01</div>
+          <h3>Break it apart</h3>
+          <p>Your notes get split into one idea per card — definitions, question pairs, and fill-the-blank for plain prose. Edit anything that reads wrong.</p>
+          <svg class="glyph" viewBox="0 0 40 40" fill="none" stroke="#76b900" stroke-width="1.4"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="22" y="6" width="12" height="12" rx="2"/><rect x="6" y="22" width="12" height="12" rx="2"/><rect x="22" y="22" width="12" height="12" rx="2" opacity=".4"/></svg>
+        </article>
+        <article class="feature reveal" style="--d:110ms">
+          <div class="num">02</div>
+          <h3>Recall under pressure</h3>
+          <p>Quiz mode asks, you answer, and the streak counter makes missing one hurt slightly more than it should. Every answer grades the card.</p>
+          <svg class="glyph" viewBox="0 0 40 40" fill="none" stroke="#76b900" stroke-width="1.4"><circle cx="20" cy="20" r="14"/><path d="M20 12v8l6 4"/></svg>
+        </article>
+        <article class="feature reveal" style="--d:220ms">
+          <div class="num">03</div>
+          <h3>Meet it again later</h3>
+          <p>Each card carries its own ease and interval. Strong recall pushes it weeks out; a miss pulls it back to ten minutes. The deck stays small.</p>
+          <svg class="glyph" viewBox="0 0 40 40" fill="none" stroke="#76b900" stroke-width="1.4"><path d="M8 20a12 12 0 0 1 20-8.5"/><path d="M32 20a12 12 0 0 1-20 8.5"/><path d="M28 6v6h-6M12 34v-6h6"/></svg>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span> Synapse</a>
+    <span>Built as a school project. Static files, no server, no tracking. Your deck lives in this browser.</span>
+    <span class="row" style="gap:18px">
+      <a href="https://github.com/psgamingyt2023-boop/synapse-study" id="footer-repo" target="_blank" rel="noopener">Source</a>
+      <a href="#" id="reset-demo">Reset demo data</a>
+    </span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/core.js"></script>
+<script src="assets/motion.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/views.js"></script>
+</body>
+</html>
