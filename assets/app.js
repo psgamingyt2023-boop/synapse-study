@@ -664,6 +664,35 @@
     });
   }
 
+  /* ?perf=1 adds a small frame-rate readout so a real machine can be measured.
+   * With the flag absent nothing is created and no frame loop runs. */
+  if (/(?:^|[?&])perf=1(?:&|$)/.test(location.search)) {
+    var perfBox = document.createElement('div');
+    perfBox.id = 'perf-readout';
+    perfBox.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;pointer-events:none;' +
+      'font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8ff6a;background:rgba(6,10,4,.78);' +
+      'border:1px solid rgba(200,255,106,.35);border-radius:8px;padding:6px 10px;white-space:pre';
+    document.body.appendChild(perfBox);
+    (function () {
+      var frames = 0, secStart = performance.now(), last = secStart, worst = 0, recent = [];
+      function tick(now) {
+        var d = now - last; last = now; frames++;
+        if (d > worst) worst = d;
+        if (now - secStart >= 1000) {
+          var fps = Math.round(frames * 1000 / (now - secStart));
+          recent.push(worst);
+          if (recent.length > 10) recent.shift();
+          var w = 0;
+          for (var i = 0; i < recent.length; i++) if (recent[i] > w) w = recent[i];
+          perfBox.textContent = 'fps ' + fps + '  worst ' + Math.round(w) + ' ms';
+          frames = 0; worst = 0; secStart = now;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+  }
+
   window.SynapseApp = {
     state: state, load: load, save: save, seed: seed, setView: setView,
     renderDeck: renderDeck, refreshMeta: refreshMeta, buildFromNotes: buildFromNotes,
