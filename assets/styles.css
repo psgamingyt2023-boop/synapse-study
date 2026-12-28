@@ -638,3 +638,109 @@ html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0
 html.rig .orbit-wrap,
 html.rig .orbit-stage .core,
 html.rig .hero-balls { display: none; }
+
+
+/* ---------- page-wide depth: aurora, section choreography, footer ---------- */
+/* A slow aurora behind everything. Pure decoration, no text, no layout. */
+.aurora {
+  position: fixed;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  filter: blur(40px);
+}
+.aurora i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+}
+.aurora i:nth-child(1) {
+  width: 46vw; height: 46vw; left: 6%; top: 4%;
+  background: radial-gradient(circle, rgba(118, 185, 0, 0.16), transparent 68%);
+  animation: auroraA 44s ease-in-out infinite alternate;
+}
+.aurora i:nth-child(2) {
+  width: 54vw; height: 54vw; right: 2%; top: 28%;
+  background: radial-gradient(circle, rgba(182, 255, 59, 0.10), transparent 70%);
+  animation: auroraB 58s ease-in-out infinite alternate;
+}
+.aurora i:nth-child(3) {
+  width: 62vw; height: 62vw; left: 22%; bottom: -12%;
+  background: radial-gradient(circle, rgba(90, 150, 20, 0.13), transparent 72%);
+  animation: auroraC 70s ease-in-out infinite alternate;
+}
+@keyframes auroraA { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(8vw, 6vh, 0) scale(1.18); } }
+@keyframes auroraB { from { transform: translate3d(0, 0, 0) scale(1.08); } to { transform: translate3d(-9vw, 7vh, 0) scale(0.92); } }
+@keyframes auroraC { from { transform: translate3d(0, 0, 0) scale(0.95); } to { transform: translate3d(6vw, -8vh, 0) scale(1.12); } }
+
+/* Section choreography. Transform only - nothing here can hide a word, so a broken
+ * script leaves every section exactly where it should be. */
+.slide-ready { transition: transform 0.85s var(--ease-out); }
+.slide-ready:not(.in-view) { transform: translateY(28px) scale(0.985); }
+
+.section-head h2 {
+  background: linear-gradient(180deg, #ffffff 24%, #cfe89a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.feature, .about-card { transition: transform 0.5s var(--ease-spring), border-color 0.4s, box-shadow 0.4s; }
+.feature:hover, .about-card:hover {
+  border-color: rgba(118, 185, 0, 0.45);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(118, 185, 0, 0.12);
+}
+
+.ticker-track.rev { animation-direction: reverse; opacity: 0.55; margin-top: 10px; }
+
+/* Footer wordmark */
+.footer { position: relative; overflow: hidden; padding-top: 40px; }
+.footer::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(118, 185, 0, 0.55), transparent);
+}
+.footer-mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 28px;
+}
+.footer-word {
+  font-size: clamp(46px, 12vw, 148px);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(118, 185, 0, 0.10));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.footer-orb { position: relative; width: clamp(64px, 12vw, 128px); aspect-ratio: 1; flex: 0 0 auto; }
+.footer-orb i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.3px solid rgba(118, 185, 0, 0.45);
+  box-shadow: 0 0 22px rgba(118, 185, 0, 0.12);
+}
+.footer-orb i:nth-child(1) { transform: rotateZ(0deg) rotateX(70deg); animation: orbitSpin 22s linear infinite; }
+.footer-orb i:nth-child(2) { transform: rotateZ(-46deg) rotateX(66deg); border-color: rgba(255, 255, 255, 0.2); animation: orbitSpin 17s linear infinite reverse; }
+.footer-orb i:nth-child(3) { transform: rotateZ(52deg) rotateX(74deg); border-color: rgba(182, 255, 59, 0.4); animation: orbitSpin 29s linear infinite; }
+.footer-orb::after {
+  content: "";
+  position: absolute;
+  inset: 38%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 38%, #ffffff, var(--green-bright) 45%, rgba(118, 185, 0, 0.2) 80%);
+  box-shadow: 0 0 30px rgba(118, 185, 0, 0.55);
+}
+@media (prefers-reduced-motion: reduce) {
+  .aurora i, .footer-orb i { animation: none; }
+  .slide-ready:not(.in-view) { transform: none; }
+}
