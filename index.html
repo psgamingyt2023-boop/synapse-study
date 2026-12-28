@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=6" />
-<link rel="stylesheet" href="assets/app.css?v=6" />
-<link rel="stylesheet" href="assets/motion.css?v=6" />
+<link rel="stylesheet" href="assets/styles.css?v=7" />
+<link rel="stylesheet" href="assets/app.css?v=7" />
+<link rel="stylesheet" href="assets/motion.css?v=7" />
 <script>
 /* The intro is decoration, never a gate. It removes itself after at most two seconds, on
  * any input, and on any error - so no failure in the intro, in a font, or in a later
@@ -37,11 +37,35 @@
     try { window.addEventListener(t, drop, { once: true, passive: true, capture: true }); } catch (e) {}
   });
   window.addEventListener('error', drop, { once: true });
+  /* the name screen is hidden by default and only shown by entry.js, so this is the
+   * last-resort release if that file ever stalls with the screen up */
+  setTimeout(function () {
+    try {
+      if (!document.body.classList.contains('entered') && window.__synapseEnter) window.__synapseEnter('');
+    } catch (e) {}
+  }, 20000);
   window.addEventListener('unhandledrejection', drop, { once: true });
 })();
 </script>
 </head>
 <body>
+
+<div id="entry" class="entry" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+  <div class="entry-card">
+    <p class="entry-kicker">synapse · study system</p>
+    <h2 class="entry-title" id="entry-title">What should I call you?</h2>
+    <form class="entry-form" id="entry-form" autocomplete="off">
+      <input id="entry-name" type="text" maxlength="24" placeholder="your name" aria-label="Your name" spellcheck="false" />
+      <button type="submit" id="entry-go">Enter</button>
+    </form>
+    <button type="button" id="entry-skip" class="entry-skip">skip, just let me in</button>
+  </div>
+</div>
+
+<div id="welcome" class="welcome" aria-live="polite">
+  <p class="welcome-kicker">synapse</p>
+  <p class="welcome-line">Welcome, <span id="welcome-name">friend</span></p>
+</div>
 <div class="cursor" aria-hidden="true"></div>
 <div class="cursor-dot" aria-hidden="true"></div>
 
@@ -106,6 +130,7 @@
         </div>
       </div>
       <div class="hero-visual" id="hero-visual" data-tilt="0.55" aria-hidden="true">
+        <canvas id="orb-rig"></canvas>
         <div class="orbit-stage">
           <div class="orbit o1"><span></span><span></span></div>
           <div class="orbit o2"><span></span><span></span></div>
@@ -471,10 +496,12 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=6"></script>
-<script src="assets/motion.js?v=6"></script>
-<script src="assets/app.js?v=6"></script>
-<script src="assets/deck3d.js?v=6"></script>
-<script src="assets/views.js?v=6"></script>
+<script src="assets/core.js?v=7"></script>
+<script src="assets/motion.js?v=7"></script>
+<script src="assets/app.js?v=7"></script>
+<script src="assets/deck3d.js?v=7"></script>
+<script src="assets/orb.js?v=7"></script>
+<script src="assets/entry.js?v=7"></script>
+<script src="assets/views.js?v=7"></script>
 </body>
 </html>
