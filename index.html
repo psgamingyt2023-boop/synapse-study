@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=14" />
-<link rel="stylesheet" href="assets/app.css?v=14" />
-<link rel="stylesheet" href="assets/motion.css?v=14" />
+<link rel="stylesheet" href="assets/styles.css?v=15" />
+<link rel="stylesheet" href="assets/app.css?v=15" />
+<link rel="stylesheet" href="assets/motion.css?v=15" />
 <script>
 /* The intro is decoration, never a gate. It removes itself after at most two seconds, on
  * any input, and on any error - so no failure in the intro, in a font, or in a later
@@ -87,6 +87,7 @@
 </div>
 
 <canvas id="bg-canvas" aria-hidden="true"></canvas>
+<div class="mark-layer" aria-hidden="true"><div class="hero-mark">SYNAPSE</div></div>
 <div class="grain-line" aria-hidden="true"></div>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
@@ -108,7 +109,6 @@
 
 <main id="top">
   <section class="hero">
-    <div class="hero-mark" aria-hidden="true">SYNAPSE</div>
     <div class="wrap hero-grid">
       <div>
         <div class="eyebrow"><span class="dot"></span> Study system · v1.0</div>
@@ -199,6 +199,13 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                   <button class="btn btn-primary btn-sm magnetic" id="build-cards">Build cards</button>
                   <button class="btn btn-ghost btn-sm" id="sample-notes">Use sample notes</button>
                   <button class="btn btn-ghost btn-sm" id="clear-deck">Clear deck</button>
+                </div>
+                <div class="row" style="margin-top:14px;align-items:center;gap:12px">
+                  <label class="field-label" for="card-count" style="margin:0">Cards to build</label>
+                  <select id="card-count" style="width:auto;min-width:92px;padding:8px 36px 8px 12px">
+                    <option>8</option><option selected>12</option><option>20</option><option>30</option><option>50</option>
+                  </select>
+                  <span class="hint" id="extract-note">Every sentence gets scored; the ones carrying the chapter win.</span>
                 </div>
                 <p class="hint" style="margin-top:14px">Understands <code>term: meaning</code>, <code>Q:</code>/<code>A:</code> pairs, <code>term - meaning</code>, <code>term (meaning)</code>, <code>X is Y</code>, and falls back to fill-the-blank for plain prose.</p>
                 <div class="mini-stats">
@@ -371,6 +378,15 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                 <p>It already works. No key, no account, nothing to set up - two free public models answer for you.</p>
               </div>
             </div>
+            <div class="ai-box" id="explain-box" style="margin-bottom:18px">
+              <h4>Explain a topic <span class="pill" id="explain-path" style="vertical-align:middle">your notes · no key</span></h4>
+              <p>Ask about anything in your chapter. With no key it answers only from your own deck and notes. Add a free Groq key below and it explains in its own words instead.</p>
+              <div class="row" style="margin-top:14px">
+                <input type="text" id="explain-q" placeholder="e.g. why does chlorophyll matter in the light reactions?" autocomplete="off" spellcheck="false" style="flex:1;min-width:0" />
+                <button class="btn btn-primary btn-sm magnetic" id="explain-go">Explain</button>
+              </div>
+              <div class="ai-out" id="explain-out">Type a topic, then press Explain.</div>
+            </div>
             <div class="ai-grid">
               <div class="ai-box" data-tilt="0.8">
                 <h4>Two things it can do</h4>
@@ -390,7 +406,7 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                   <div class="ai-row"><span>If both are down</span><b>One line, deck keeps working</b></div>
                 </div>
                 <details class="ai-key">
-                  <summary>Use your own NVIDIA key instead <span class="pill">optional</span></summary>
+                  <summary>Use your own key instead <span class="pill">optional</span></summary>
                   <div class="ai-key-body">
                     <p class="hint">Only if you already have one and want a bigger model. It stays in this browser.</p>
                     <label class="field-label" for="ai-key">NVIDIA API key</label>
@@ -407,6 +423,15 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                       <button class="btn btn-ghost btn-sm" id="ai-forget">Forget key</button>
                     </div>
                     <p class="hint" style="margin-top:10px">A key is free at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>.</p>
+                    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0" />
+                    <p class="hint">Groq key, used only by the explain box above. It stays in this browser and is sent only to api.groq.com.</p>
+                    <label class="field-label" for="groq-key">Groq API key</label>
+                    <input type="password" id="groq-key" placeholder="gsk_..." autocomplete="off" spellcheck="false" />
+                    <div class="row" style="margin-top:12px">
+                      <button class="btn btn-primary btn-sm" id="groq-save">Save key</button>
+                      <button class="btn btn-ghost btn-sm" id="groq-forget">Forget key</button>
+                    </div>
+                    <p class="hint" style="margin-top:10px">A key is free at <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.</p>
                   </div>
                 </details>
               </div>
@@ -502,13 +527,13 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=14"></script>
-<script src="assets/motion.js?v=14"></script>
-<script src="assets/app.js?v=14"></script>
-<script src="assets/deck3d.js?v=14"></script>
-<script src="assets/orb.js?v=14"></script>
-<script src="assets/entry.js?v=14"></script>
-<script src="assets/page-fx.js?v=14"></script>
-<script src="assets/views.js?v=14"></script>
+<script src="assets/core.js?v=15"></script>
+<script src="assets/motion.js?v=15"></script>
+<script src="assets/app.js?v=15"></script>
+<script src="assets/deck3d.js?v=15"></script>
+<script src="assets/orb.js?v=15"></script>
+<script src="assets/entry.js?v=15"></script>
+<script src="assets/page-fx.js?v=15"></script>
+<script src="assets/views.js?v=15"></script>
 </body>
 </html>
