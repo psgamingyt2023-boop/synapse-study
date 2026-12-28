@@ -190,7 +190,7 @@ button { font: inherit; color: inherit; }
   line-height: 0.94;
 }
 .hero h1 .line { display: block; overflow: hidden; }
-.hero h1 .ch {
+html.fx .hero h1 .ch {
   display: inline-block;
   transform: translateY(110%) rotate(6deg);
   opacity: 0;
@@ -391,7 +391,7 @@ button { font: inherit; color: inherit; }
 .section-head p { color: var(--dim); margin-top: 18px; font-size: 16.5px; line-height: 1.65; max-width: 42em; }
 
 /* reveal */
-.reveal { opacity: 0; transform: translateY(26px); transition: opacity 0.85s var(--ease-out), transform 0.95s var(--ease-spring); transition-delay: var(--d, 0ms); }
+html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0.85s var(--ease-out), transform 0.95s var(--ease-spring); transition-delay: var(--d, 0ms); }
 .reveal.in { opacity: 1; transform: none; }
 
 .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
