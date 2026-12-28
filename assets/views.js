@@ -547,10 +547,11 @@
         '</b> yet. Paste the chapter in the Notes tab, build the cards, then ask again.' + (note || '');
     }
     var html = '<span class="pill">from ' + esc(lead) + '</span><br><br>';
-    html += '<b>' + esc(topic) + '</b><br>';
-    html += 'What your own material says, closest line first.<br><br>';
+    html += '<b style="color:var(--white)">' + esc(topic) + '</b><br>';
+    html += 'What your own material says, closest line first.';
     hits.slice(0, 3).forEach(function (h) {
-      html += '<span style="color:var(--dim)">' + (h.p.src === 'card' ? 'card' : 'chapter') + '</span> ' + esc(h.p.text) + '<br><br>';
+      html += '<div style="margin:12px 0;padding-left:12px;border-left:2px solid rgba(182,255,59,0.45);' +
+        'color:var(--white);font-size:13.5px;line-height:1.6">' + esc(h.p.text) + '</div>';
     });
     var used = hits.filter(function (h) { return h.p.src === 'card'; });
     if (used.length) {
