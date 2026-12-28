@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=5" />
-<link rel="stylesheet" href="assets/app.css?v=5" />
-<link rel="stylesheet" href="assets/motion.css?v=5" />
+<link rel="stylesheet" href="assets/styles.css?v=6" />
+<link rel="stylesheet" href="assets/app.css?v=6" />
+<link rel="stylesheet" href="assets/motion.css?v=6" />
 <script>
 /* The intro is decoration, never a gate. It removes itself after at most two seconds, on
  * any input, and on any error - so no failure in the intro, in a font, or in a later
@@ -64,6 +64,7 @@
 
 <canvas id="bg-canvas" aria-hidden="true"></canvas>
 <div class="grain-line" aria-hidden="true"></div>
+<div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
 <header class="nav" id="nav">
   <div class="wrap nav-inner">
@@ -104,12 +105,14 @@
           <span><b id="meta-streak">0</b> day streak</span>
         </div>
       </div>
-      <div class="hero-visual" id="hero-visual" aria-hidden="true">
+      <div class="hero-visual" id="hero-visual" data-tilt="0.55" aria-hidden="true">
         <div class="orbit-stage">
-          <div class="orbit o1"><span></span></div>
-          <div class="orbit o2"><span></span></div>
-          <div class="orbit o3"><span></span></div>
-          <div class="orbit o4"><span></span></div>
+          <div class="orbit o1"><span></span><span></span></div>
+          <div class="orbit o2"><span></span><span></span></div>
+          <div class="orbit o3"><span></span><span></span></div>
+          <div class="orbit o4"><span></span><span></span></div>
+          <div class="orbit o5"><span></span><span></span></div>
+          <div class="orbit o6"><span></span><span></span></div>
           <div class="core"></div>
         </div>
         <div class="hero-balls" aria-hidden="true"></div>
@@ -131,6 +134,8 @@
   <section class="studio" id="studio">
     <div class="wrap">
       <div class="studio-frame" data-tilt="0.22">
+        <canvas id="console-fx" aria-hidden="true"></canvas>
+        <canvas id="console-float" aria-hidden="true"></canvas>
         <div class="studio-bar">
           <div class="studio-dots" aria-hidden="true"><i></i><i></i><i></i></div>
           <span class="studio-title">synapse · study console</span>
@@ -466,10 +471,10 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=5"></script>
-<script src="assets/motion.js?v=5"></script>
-<script src="assets/app.js?v=5"></script>
-<script src="assets/deck3d.js?v=5"></script>
-<script src="assets/views.js?v=5"></script>
+<script src="assets/core.js?v=6"></script>
+<script src="assets/motion.js?v=6"></script>
+<script src="assets/app.js?v=6"></script>
+<script src="assets/deck3d.js?v=6"></script>
+<script src="assets/views.js?v=6"></script>
 </body>
 </html>
