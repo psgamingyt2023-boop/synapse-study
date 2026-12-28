@@ -195,7 +195,14 @@
   }
 
   function buildFromNotes(text, opts) {
-    var cards = C.parseNotes(text, { max: 80 });
+    var want = Math.max(4, Math.min(60, (opts && opts.count) || 12));
+    var cards = C.parseNotes(text, { max: want });
+    var note = document.getElementById('extract-note');
+    if (note) {
+      note.textContent = cards.considered
+        ? 'Scored ' + cards.considered + ' sentences from ' + cards.sentences + ' and kept the top ' + cards.length + '.'
+        : 'Every sentence gets scored; the ones carrying the chapter win.';
+    }
     if (!cards.length) { toast('No cards found in that text'); return 0; }
     var existing = {};
     state.cards.forEach(function (c) { existing[(c.front + '|' + c.back).toLowerCase()] = 1; });
@@ -402,7 +409,8 @@
     $('#build-cards').addEventListener('click', function () {
       var text = $('#notes').value.trim();
       if (!text) { toast('Paste some notes first'); return; }
-      buildFromNotes(text);
+      var pick = document.getElementById('card-count');
+      buildFromNotes(text, { count: pick ? parseInt(pick.value, 10) || 12 : 12 });
     });
 
     $('#sample-notes').addEventListener('click', function () {
