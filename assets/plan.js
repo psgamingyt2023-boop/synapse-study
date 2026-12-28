@@ -344,6 +344,12 @@
       view.addEventListener('click', function (e) {
         var t = e.target;
         if (!t || !t.getAttribute) return;
+        /* a remove button inside a <label> would also toggle the tick it sits next to, and
+         * on a touch screen a finger hits both at once. Take the tap for the button only. */
+        if (t.getAttribute('data-ck-del') || t.getAttribute('data-tt-del')) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
         var del = t.getAttribute('data-tt-del');
         var ed = t.getAttribute('data-tt-edit');
         var ckDel = t.getAttribute('data-ck-del');
