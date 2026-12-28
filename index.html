@@ -7,14 +7,13 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=4" />
-<link rel="stylesheet" href="assets/app.css?v=4" />
-<link rel="stylesheet" href="assets/motion.css?v=4" />
+<link rel="stylesheet" href="assets/styles.css?v=5" />
+<link rel="stylesheet" href="assets/app.css?v=5" />
+<link rel="stylesheet" href="assets/motion.css?v=5" />
 <script>
-/* NOVA/Synapse: the intro is decoration, never a gate.
- * It removes itself after at most two seconds, on any input, and on any error - so no
- * failure in the intro, in a font, or in a later script can leave him on a loading
- * screen. Nothing here waits on the animation to succeed. */
+/* The intro is decoration, never a gate. It removes itself after at most two seconds, on
+ * any input, and on any error - so no failure in the intro, in a font, or in a later
+ * script can leave a visitor on a loading screen. Nothing here waits on the animation. */
 (function () {
   var dropped = false;
   function drop() {
@@ -24,16 +23,13 @@
       var b = document.body;
       if (b) { b.classList.remove('is-locked'); b.classList.add('intro-done'); }
       var el = document.getElementById('intro');
-      if (el) {
-        el.classList.add('done');
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }
+      if (el) { el.classList.add('done'); if (el.parentNode) el.parentNode.removeChild(el); }
       // and no text may stay hidden waiting for an animation that never ran
       var h = document.documentElement;
       if (h) h.classList.remove('fx');
       var els = document.querySelectorAll('.reveal, .line, .assemble, .section-head');
       Array.prototype.forEach.call(els, function (n) { n.classList.add('in'); });
-    } catch (e) { /* nothing left to do: the overlay is already gone */ }
+    } catch (e) { /* the overlay is already gone */ }
   }
   window.__introDrop = drop;
   setTimeout(drop, 2000);
@@ -60,6 +56,7 @@
     </div>
     <div class="intro-word">SYNAPSE</div>
     <div class="intro-sub">study system · loading</div>
+    <div class="intro-credit">Made by Poorav Solanki</div>
   </div>
   <div class="intro-bar"><i></i></div>
   <div class="intro-skip">click to skip</div>
@@ -185,7 +182,10 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                   <span class="pill mastered" id="pill-mastered">0 mastered</span>
                   <button class="btn btn-ghost btn-sm" id="study-now" style="margin-left:auto">Study due</button>
                 </div>
-                <div class="card-list" id="card-list"></div>
+                <div class="deck-stage" id="deck-stage">
+                  <canvas id="deck-fx" aria-hidden="true"></canvas>
+                  <div class="card-list" id="card-list"></div>
+                </div>
               </div>
             </div>
           </section>
@@ -335,41 +335,48 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
           <section class="view" id="view-ai" role="tabpanel" aria-labelledby="tab-ai">
             <div class="panel-head">
               <div>
-                <h3>AI helper <span class="pill" id="ai-provider" style="vertical-align:middle">free model · no key</span></h3>
-                <p>Works out of the box on free public models - no key, no account, nothing to set up. If you have your own NVIDIA key, add it and the AI switches to it.</p>
+                <h3>AI helper <span class="pill" id="ai-provider" style="vertical-align:middle">free · no key</span></h3>
+                <p>It already works. No key, no account, nothing to set up - two free public models answer for you.</p>
               </div>
             </div>
             <div class="ai-grid">
               <div class="ai-box" data-tilt="0.8">
-                <h4>Your own key <span class="hint">· optional</span></h4>
-                <p>Skip this and the AI still works. Add a key only if you want a bigger NVIDIA model. It is stored in this browser only, and no key is ever written into the code.</p>
-                <div style="margin-top:16px">
-                  <label class="field-label" for="ai-key">NVIDIA API key · optional override</label>
-                  <input type="password" id="ai-key" placeholder="nvapi-..." autocomplete="off" spellcheck="false" />
-                </div>
-                <div style="margin-top:12px">
-                  <label class="field-label" for="ai-model">NVIDIA model · only used with a key</label>
-                  <select id="ai-model">
-                    <option value="meta/llama-3.1-8b-instruct">meta/llama-3.1-8b-instruct</option>
-                    <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
-                    <option value="nvidia/llama-3.1-nemotron-70b-instruct">nvidia/llama-3.1-nemotron-70b-instruct</option>
-                    <option value="mistralai/mistral-nemo-12b-instruct">mistralai/mistral-nemo-12b-instruct</option>
-                  </select>
-                </div>
-                <div class="row" style="margin-top:14px">
-                  <button class="btn btn-primary btn-sm magnetic" id="ai-save">Save key</button>
-                  <button class="btn btn-ghost btn-sm" id="ai-forget">Forget key</button>
-                </div>
-                <p class="hint" style="margin-top:14px">A key is free at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a> if you want one. With no key at all, the free model answers instead.</p>
-              </div>
-              <div class="ai-box" data-tilt="0.8">
-                <h4>What it can do</h4>
-                <p>Two jobs: turn the notes in the first tab into cards, and explain a card you keep failing. Both run on the free model unless you added a key.</p>
+                <h4>Two things it can do</h4>
+                <p>Turn the notes in the first tab into flashcards, or explain a card you keep missing. Both run on the free model right now.</p>
                 <div class="row" style="margin-top:16px">
                   <button class="btn btn-primary btn-sm magnetic" id="ai-cards">Cards from my notes</button>
                   <button class="btn btn-ghost btn-sm" id="ai-explain">Explain hardest card</button>
                 </div>
                 <div class="ai-out" id="ai-out">Free models, no key, no account. Try "Cards from my notes".</div>
+              </div>
+              <div class="ai-box ai-status" data-tilt="0.5">
+                <h4>How the AI is wired</h4>
+                <p>Requests go straight from this browser to a free public model. Nothing is installed, nothing is signed up for, and no key is stored anywhere in this site.</p>
+                <div class="ai-rows">
+                  <div class="ai-row"><span>Primary route</span><b>BlockRun · free tier</b></div>
+                  <div class="ai-row"><span>Fallback route</span><b>Pollinations · anonymous</b></div>
+                  <div class="ai-row"><span>If both are down</span><b>One line, deck keeps working</b></div>
+                </div>
+                <details class="ai-key">
+                  <summary>Use your own NVIDIA key instead <span class="pill">optional</span></summary>
+                  <div class="ai-key-body">
+                    <p class="hint">Only if you already have one and want a bigger model. It stays in this browser.</p>
+                    <label class="field-label" for="ai-key">NVIDIA API key</label>
+                    <input type="password" id="ai-key" placeholder="nvapi-..." autocomplete="off" spellcheck="false" />
+                    <label class="field-label" for="ai-model" style="margin-top:12px">NVIDIA model</label>
+                    <select id="ai-model">
+                      <option value="meta/llama-3.1-8b-instruct">meta/llama-3.1-8b-instruct</option>
+                      <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
+                      <option value="nvidia/llama-3.1-nemotron-70b-instruct">nvidia/llama-3.1-nemotron-70b-instruct</option>
+                      <option value="mistralai/mistral-nemo-12b-instruct">mistralai/mistral-nemo-12b-instruct</option>
+                    </select>
+                    <div class="row" style="margin-top:12px">
+                      <button class="btn btn-primary btn-sm" id="ai-save">Save key</button>
+                      <button class="btn btn-ghost btn-sm" id="ai-forget">Forget key</button>
+                    </div>
+                    <p class="hint" style="margin-top:10px">A key is free at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>.</p>
+                  </div>
+                </details>
               </div>
             </div>
           </section>
@@ -407,6 +414,43 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
       </div>
     </div>
   </section>
+
+  <section class="section about" id="about">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">About</div>
+        <h2 data-assemble>Built by one student, for one exam week.</h2>
+        <p>Synapse is a study tool by <strong>Poorav Solanki</strong>, made as a school project. It does one job: take what you have to learn, break it into cards, make you recall them, and keep bringing back the ones you keep forgetting.</p>
+      </div>
+      <div class="about-grid">
+        <article class="about-card reveal" data-tilt="0.6" style="--d:0ms">
+          <span class="about-num">01</span>
+          <h3>What it is</h3>
+          <p>Paste a chapter summary or a list of definitions. Synapse splits it into one idea per card, then runs three loops over them: build, recall, review. The quiz grades every answer, and the scheduler decides when each card comes back.</p>
+        </article>
+        <article class="about-card reveal" data-tilt="0.6" style="--d:90ms">
+          <span class="about-num">02</span>
+          <h3>How the schedule works</h3>
+          <p>Every card carries its own ease factor, starting at 2.5, and its own interval in days. A correct answer multiplies the interval by the ease. Easy pushes it further and raises the ease. Hard only stretches it slightly and lowers the ease. A miss drops it back to ten minutes and lowers the ease again. A card counts as mastered at a 21-day interval with at least three reviews.</p>
+        </article>
+        <article class="about-card reveal" data-tilt="0.6" style="--d:180ms">
+          <span class="about-num">03</span>
+          <h3>How the numbers are counted</h3>
+          <p>Nothing on the progress page is decorative. Accuracy is your reviews minus your misses, over your reviews. Focused time is the sum of finished timer sessions only, never the one you abandoned. The day streak counts consecutive days that have at least one finished session. The 28-day map is minutes studied per day, and the deck bar splits mastered, learning and new cards.</p>
+        </article>
+        <article class="about-card reveal" data-tilt="0.6" style="--d:270ms">
+          <span class="about-num">04</span>
+          <h3>What it is built with</h3>
+          <p>Plain HTML, CSS and JavaScript. No framework, no build step, no package manager, no server, no account. The particle field behind the deck is WebGL, with a 2D canvas fallback and a plain list under that if the browser cannot draw at all. Your deck lives in this browser's local storage, so a reload keeps it and clearing site data clears it.</p>
+        </article>
+      </div>
+      <div class="about-foot reveal">
+        <div><b>Poorav Solanki</b><span>design, code, and the exam it was built for</span></div>
+        <div><b>One network call</b><span>only if you press an AI button</span></div>
+        <div><b>Nothing tracked</b><span>no analytics, no cookies, no accounts</span></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="footer">
@@ -422,9 +466,10 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=4"></script>
-<script src="assets/motion.js?v=4"></script>
-<script src="assets/app.js?v=4"></script>
-<script src="assets/views.js?v=4"></script>
+<script src="assets/core.js?v=5"></script>
+<script src="assets/motion.js?v=5"></script>
+<script src="assets/app.js?v=5"></script>
+<script src="assets/deck3d.js?v=5"></script>
+<script src="assets/views.js?v=5"></script>
 </body>
 </html>
