@@ -9,8 +9,28 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="assets/styles.css" />
 <link rel="stylesheet" href="assets/app.css" />
+<link rel="stylesheet" href="assets/motion.css" />
 </head>
 <body>
+<div class="cursor" aria-hidden="true"></div>
+<div class="cursor-dot" aria-hidden="true"></div>
+
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="intro-inner">
+    <div class="intro-orb">
+      <i style="--r:0deg;--dl:0ms"></i>
+      <i style="--r:62deg;--dl:130ms"></i>
+      <i style="--r:-46deg;--dl:260ms"></i>
+      <i style="--r:116deg;--dl:390ms"></i>
+      <b></b>
+    </div>
+    <div class="intro-word">SYNAPSE</div>
+    <div class="intro-sub">study system · loading</div>
+  </div>
+  <div class="intro-bar"><i></i></div>
+  <div class="intro-skip">click to skip</div>
+</div>
+
 <canvas id="bg-canvas" aria-hidden="true"></canvas>
 <div class="grain-line" aria-hidden="true"></div>
 
@@ -36,7 +56,7 @@
         <div class="eyebrow"><span class="dot"></span> Study system · v1.0</div>
         <h1 id="hero-title">
           <span class="line" data-line>Turn notes</span>
-          <span class="line" data-line>into <em>memory</em>.</span>
+          <span class="line" data-line>into <em>memory</em></span>
         </h1>
         <p class="hero-sub">
           Paste what you have to learn. Synapse pulls it apart into flashcards, quizzes you until it
@@ -61,6 +81,7 @@
           <div class="orbit o4"><span></span></div>
           <div class="core"></div>
         </div>
+        <div class="hero-balls" aria-hidden="true"></div>
         <div class="hero-chip c1"><b>SM-2</b> scheduler</div>
         <div class="hero-chip c2"><b id="chip-due">0</b> due today</div>
         <div class="hero-chip c3"><b>local</b> storage only</div>
@@ -78,7 +99,7 @@
 
   <section class="studio" id="studio">
     <div class="wrap">
-      <div class="studio-frame">
+      <div class="studio-frame" data-tilt="0.22">
         <div class="studio-bar">
           <div class="studio-dots" aria-hidden="true"><i></i><i></i><i></i></div>
           <span class="studio-title">synapse · study console</span>
@@ -158,7 +179,7 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                 </div>
               </div>
               <div class="quiz-shell" style="margin-top:22px">
-                <div class="q-card">
+                <div class="q-card" data-tilt="0.6">
                   <div class="q-kicker" id="q-kind">recall</div>
                   <div class="q-text" id="q-text">Add cards to start a quiz.</div>
                 </div>
@@ -240,10 +261,10 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
               <span class="pill" id="progress-updated">live</span>
             </div>
             <div class="stat-grid">
-              <div class="stat"><b id="s-cards">0</b><span>cards in deck</span><small id="s-cards-note">paste notes to begin</small></div>
-              <div class="stat"><b id="s-mastered">0</b><span>mastered</span><small id="s-mastered-note">21-day interval</small></div>
-              <div class="stat"><b id="s-accuracy">0%</b><span>recall accuracy</span><small id="s-accuracy-note">no reviews yet</small></div>
-              <div class="stat"><b id="s-minutes">0m</b><span>focused time</span><small id="s-minutes-note">0 sessions</small></div>
+              <div class="stat" data-tilt="0.7"><b id="s-cards">0</b><span>cards in deck</span><small id="s-cards-note">paste notes to begin</small></div>
+              <div class="stat" data-tilt="0.7"><b id="s-mastered">0</b><span>mastered</span><small id="s-mastered-note">21-day interval</small></div>
+              <div class="stat" data-tilt="0.7"><b id="s-accuracy">0%</b><span>recall accuracy</span><small id="s-accuracy-note">no reviews yet</small></div>
+              <div class="stat" data-tilt="0.7"><b id="s-minutes">0m</b><span>focused time</span><small id="s-minutes-note">0 sessions</small></div>
             </div>
             <div class="mastery">
               <div class="ring" style="width:130px;height:130px">
@@ -280,20 +301,20 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
           <section class="view" id="view-ai" role="tabpanel" aria-labelledby="tab-ai">
             <div class="panel-head">
               <div>
-                <h3>AI helper <span class="pill" style="vertical-align:middle">optional</span></h3>
-                <p>Bring your own NVIDIA key. It stays in this browser and is sent straight to NVIDIA.</p>
+                <h3>AI helper <span class="pill" id="ai-provider" style="vertical-align:middle">free model · no key</span></h3>
+                <p>Works out of the box on free public models - no key, no account, nothing to set up. If you have your own NVIDIA key, add it and the AI switches to it.</p>
               </div>
             </div>
             <div class="ai-grid">
-              <div class="ai-box">
-                <h4>Your key</h4>
-                <p>Stored in this browser's localStorage only. Nothing is shipped with this site, and no key is ever written into the code.</p>
+              <div class="ai-box" data-tilt="0.8">
+                <h4>Your own key <span class="hint">· optional</span></h4>
+                <p>Skip this and the AI still works. Add a key only if you want a bigger NVIDIA model. It is stored in this browser only, and no key is ever written into the code.</p>
                 <div style="margin-top:16px">
-                  <label class="field-label" for="ai-key">NVIDIA API key</label>
+                  <label class="field-label" for="ai-key">NVIDIA API key · optional override</label>
                   <input type="password" id="ai-key" placeholder="nvapi-..." autocomplete="off" spellcheck="false" />
                 </div>
                 <div style="margin-top:12px">
-                  <label class="field-label" for="ai-model">Model</label>
+                  <label class="field-label" for="ai-model">NVIDIA model · only used with a key</label>
                   <select id="ai-model">
                     <option value="meta/llama-3.1-8b-instruct">meta/llama-3.1-8b-instruct</option>
                     <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
@@ -305,16 +326,16 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
                   <button class="btn btn-primary btn-sm magnetic" id="ai-save">Save key</button>
                   <button class="btn btn-ghost btn-sm" id="ai-forget">Forget key</button>
                 </div>
-                <p class="hint" style="margin-top:14px">Get a free key at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>. Without a key every other part of Synapse still works.</p>
+                <p class="hint" style="margin-top:14px">A key is free at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a> if you want one. With no key at all, the free model answers instead.</p>
               </div>
-              <div class="ai-box">
+              <div class="ai-box" data-tilt="0.8">
                 <h4>What it can do</h4>
-                <p>Two jobs, both optional: turn the notes in the first tab into cards, and explain a card you keep failing.</p>
+                <p>Two jobs: turn the notes in the first tab into cards, and explain a card you keep failing. Both run on the free model unless you added a key.</p>
                 <div class="row" style="margin-top:16px">
                   <button class="btn btn-primary btn-sm magnetic" id="ai-cards">Cards from my notes</button>
                   <button class="btn btn-ghost btn-sm" id="ai-explain">Explain hardest card</button>
                 </div>
-                <div class="ai-out" id="ai-out">No key loaded. Everything else still works.</div>
+                <div class="ai-out" id="ai-out">Free models, no key, no account. Try "Cards from my notes".</div>
               </div>
             </div>
           </section>
@@ -327,23 +348,23 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
     <div class="wrap">
       <div class="section-head reveal">
         <div class="kicker">The method</div>
-        <h2>Three loops that make things stick.</h2>
+        <h2 data-assemble>Three loops that make things stick.</h2>
         <p>Reading notes feels like learning. Recalling them is learning. Synapse forces the second one, then keeps the timing honest.</p>
       </div>
       <div class="feature-grid">
-        <article class="feature reveal" style="--d:0ms">
+        <article class="feature reveal" data-tilt="1" style="--d:0ms">
           <div class="num">01</div>
           <h3>Break it apart</h3>
           <p>Your notes get split into one idea per card — definitions, question pairs, and fill-the-blank for plain prose. Edit anything that reads wrong.</p>
           <svg class="glyph" viewBox="0 0 40 40" fill="none" stroke="#76b900" stroke-width="1.4"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="22" y="6" width="12" height="12" rx="2"/><rect x="6" y="22" width="12" height="12" rx="2"/><rect x="22" y="22" width="12" height="12" rx="2" opacity=".4"/></svg>
         </article>
-        <article class="feature reveal" style="--d:110ms">
+        <article class="feature reveal" data-tilt="1" style="--d:110ms">
           <div class="num">02</div>
           <h3>Recall under pressure</h3>
           <p>Quiz mode asks, you answer, and the streak counter makes missing one hurt slightly more than it should. Every answer grades the card.</p>
           <svg class="glyph" viewBox="0 0 40 40" fill="none" stroke="#76b900" stroke-width="1.4"><circle cx="20" cy="20" r="14"/><path d="M20 12v8l6 4"/></svg>
         </article>
-        <article class="feature reveal" style="--d:220ms">
+        <article class="feature reveal" data-tilt="1" style="--d:220ms">
           <div class="num">03</div>
           <h3>Meet it again later</h3>
           <p>Each card carries its own ease and interval. Strong recall pushes it weeks out; a miss pulls it back to ten minutes. The deck stays small.</p>
