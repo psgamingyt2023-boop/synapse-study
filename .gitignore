@@ -1,0 +1,6 @@
+# never commit a real key
+key.js
+local.key.js
+*.key
+.env
+.DS_Store
