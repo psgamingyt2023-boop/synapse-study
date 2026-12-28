@@ -7,9 +7,9 @@
 <meta name="description" content="Synapse turns your notes into flashcards, quizzes you on them, schedules every card for the moment you would forget it, and tracks what you actually learned. Runs entirely in your browser." />
 <meta name="theme-color" content="#05060a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060a'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23b6ff3b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2376b900' stroke-width='2' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/styles.css?v=22" />
-<link rel="stylesheet" href="assets/app.css?v=22" />
-<link rel="stylesheet" href="assets/motion.css?v=22" />
+<link rel="stylesheet" href="assets/styles.css?v=23" />
+<link rel="stylesheet" href="assets/app.css?v=23" />
+<link rel="stylesheet" href="assets/motion.css?v=23" />
 <script>
 /* The intro is decoration, never a gate. It removes itself after at most two seconds, on
  * any input, and on any error - so no failure in the intro, in a font, or in a later
@@ -175,6 +175,7 @@
           <button class="tab" role="tab" id="tab-timer" aria-controls="view-timer" aria-selected="false">Focus</button>
           <button class="tab" role="tab" id="tab-progress" aria-controls="view-progress" aria-selected="false">Progress</button>
           <button class="tab" role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false">AI helper</button>
+          <button class="tab" role="tab" id="tab-plan" aria-controls="view-plan" aria-selected="false">Plan <span class="badge" id="tab-plan-badge">0</span></button>
         </div>
 
         <div class="views">
@@ -458,6 +459,59 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
               </div>
             </div>
           </section>
+
+          <section class="view" id="view-plan" role="tabpanel" aria-labelledby="tab-plan">
+            <div class="panel-head">
+              <div>
+                <h3>Your plan for the week</h3>
+                <p>A timetable you can edit, the day's tasks, and advice for the subjects you actually put in it.</p>
+              </div>
+              <span class="note-count" id="plan-count">this week</span>
+            </div>
+
+            <div class="plan-grid">
+              <div class="plan-card">
+                <h4>Study timetable</h4>
+                <p class="hint">Click a slot's edit to change it. Everything here is saved in this browser.</p>
+                <div class="tt-grid" id="tt-grid"></div>
+                <div class="tt-form">
+                  <input type="text" id="tt-subject" placeholder="Subject" maxlength="40" />
+                  <select id="tt-day"></select>
+                  <input type="time" id="tt-start" />
+                  <select id="tt-len"></select>
+                  <button class="btn btn-primary btn-sm" id="tt-add">Add slot</button>
+                </div>
+              </div>
+
+              <div class="plan-card">
+                <h4>Daily checklist</h4>
+                <p class="hint">Ticks are kept across a reload. Unticked tasks carry to the next day.</p>
+                <div id="ck-list"></div>
+                <div class="tt-form">
+                  <input type="text" id="ck-new" placeholder="One task for today" maxlength="90" />
+                  <button class="btn btn-primary btn-sm" id="ck-add">Add task</button>
+                </div>
+              </div>
+
+              <div class="plan-card">
+                <h4>Tips for your subjects</h4>
+                <p class="hint">Drawn from the subjects in your timetable, and different each day.</p>
+                <div id="tip-list" class="tip-list"></div>
+              </div>
+
+              <div class="plan-card">
+                <h4>Exam preparation</h4>
+                <p class="hint">Three at a time. These are about the exam itself, not the subject.</p>
+                <div id="exam-list" class="tip-list"></div>
+                <button class="btn btn-ghost btn-sm" id="exam-more">Next three</button>
+              </div>
+
+              <div class="plan-card plan-wide">
+                <h4>Today's line</h4>
+                <div id="quote-box"></div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -548,13 +602,14 @@ Cell membrane (the boundary that controls what enters and leaves)"></textarea>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/core.js?v=22"></script>
-<script src="assets/motion.js?v=22"></script>
-<script src="assets/app.js?v=22"></script>
-<script src="assets/deck3d.js?v=22"></script>
-<script src="assets/orb.js?v=22"></script>
-<script src="assets/entry.js?v=22"></script>
-<script src="assets/page-fx.js?v=22"></script>
-<script src="assets/views.js?v=22"></script>
+<script src="assets/core.js?v=23"></script>
+<script src="assets/motion.js?v=23"></script>
+<script src="assets/app.js?v=23"></script>
+<script src="assets/deck3d.js?v=23"></script>
+<script src="assets/orb.js?v=23"></script>
+<script src="assets/entry.js?v=23"></script>
+<script src="assets/page-fx.js?v=23"></script>
+<script src="assets/views.js?v=23"></script>
+<script src="assets/plan.js?v=23"></script>
 </body>
 </html>
