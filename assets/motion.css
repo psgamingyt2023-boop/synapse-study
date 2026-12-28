@@ -84,8 +84,6 @@ html.is-locked, body.is-locked { overflow: hidden; }
 }
 
 /* interface entrance after intro */
-body:not(.intro-done) .nav { transform: translateY(-14px); opacity: 0; }
-body:not(.intro-done) .hero-grid > div { transform: translateY(24px); opacity: 0; }
 .nav, .hero-grid > div { transition: transform 0.9s var(--ease-spring), opacity 0.8s var(--ease-out); }
 body.intro-done .nav { transition-delay: 0.05s; }
 body.intro-done .hero-grid > div { transition-delay: 0.12s; }
@@ -223,7 +221,7 @@ body.cursor-press .cursor { width: 26px; height: 26px; margin: -13px 0 0 -13px; 
 
 @media (prefers-reduced-motion: reduce) {
   .intro { display: none; }
-  body:not(.intro-done) .nav, body:not(.intro-done) .hero-grid > div { transform: none; opacity: 1; }
+  /* the page is never hidden waiting for the intro: there is nothing to undo here */
   .cursor, .cursor-dot, .wipe { display: none; }
   .assemble .w > span { transform: none; opacity: 1; }
 }
