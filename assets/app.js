@@ -104,32 +104,42 @@
 
   /* ---------- views ---------- */
   function setView(name, opts) {
-    var tabs = $$('.tab');
-    var views = $$('.view');
     var target = $('#view-' + name);
     if (!target) return;
-    state.view = name;
-    tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.id === 'tab-' + name)); });
-    views.forEach(function (v) {
-      if (v === target) {
-        v.classList.add('active');
-        v.classList.remove('enter');
-        void v.offsetWidth;
-        v.classList.add('enter');
-      } else {
-        v.classList.remove('active', 'enter');
-      }
-    });
-    if (name === 'deck') renderDeck();
-    if (name === 'quiz') renderQuizTop();
-    var hooks = window.SynapseViews;
-    if (hooks && typeof hooks.onView === 'function') hooks.onView(name);
+    var apply = function () {
+      state.view = name;
+      $$('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.id === 'tab-' + name)); });
+      $$('.view').forEach(function (v) {
+        if (v === target) {
+          v.classList.add('active');
+          v.classList.remove('enter');
+          void v.offsetWidth;
+          v.classList.add('enter');
+        } else {
+          v.classList.remove('active', 'enter');
+        }
+      });
+      if (name === 'deck') renderDeck();
+      if (name === 'quiz') renderQuizTop();
+      var hooks = window.SynapseViews;
+      if (hooks && typeof hooks.onView === 'function') hooks.onView(name);
+    };
+
+    var same = state.view === name && target.classList.contains('active');
+    if (same) {
+      apply();
+    } else if (window.SynapseMotion && window.SynapseMotion.wipe) {
+      window.SynapseMotion.wipe(apply);
+    } else {
+      apply();
+    }
+
     if (!opts || opts.scroll !== false) {
       var frame = $('.studio-frame');
       if (frame) {
         var top = frame.getBoundingClientRect().top + window.scrollY - 90;
         if (window.scrollY < top - 40 || window.scrollY > top + 400) {
-          window.scrollTo({ top: top, behavior: M.reduce ? 'auto' : 'smooth' });
+          window.scrollTo({ top: top, behavior: window.SynapseMotion && window.SynapseMotion.reduce ? 'auto' : 'smooth' });
         }
       }
     }
