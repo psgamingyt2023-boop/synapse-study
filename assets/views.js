@@ -504,10 +504,19 @@
     if (!qw.length) return [];
     var pool = [], seenText = {};
     var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 90); };
+    /* where each sentence of the imported document lives, so a line that is also a card
+     * still says which page it came from */
+    var doc = window.SynapseApp && window.SynapseApp.pdfDoc ? window.SynapseApp.pdfDoc() : null;
+    var pageOf = {};
+    if (doc && doc.pages) {
+      doc.pages.forEach(function (pg) {
+        C.splitSentences(pg.text || '').forEach(function (line) { pageOf[norm(line)] = pg.page; });
+      });
+    }
     state.cards.forEach(function (c, i) {
       var text = c.back || c.front;
       seenText[norm(text)] = 1;
-      pool.push({ src: 'card', idx: i, front: c.front, text: text });
+      pool.push({ src: 'card', idx: i, front: c.front, text: text, page: pageOf[norm(text)] });
     });
     var chapter = ($('#notes') && $('#notes').value) || '';
     if (chapter) {
@@ -517,6 +526,19 @@
         if (seenText[k]) return;   /* the same line is already a card */
         seenText[k] = 1;
         pool.push({ src: 'chapter', text: line });
+      });
+    }
+    /* the imported document itself, page by page: the notes panel holds the outline, so
+     * without this the explain box would never see a line from the middle of the chapter */
+    if (doc && doc.pages && doc.pages.length) {
+      doc.pages.forEach(function (pg) {
+        C.splitSentences(pg.text || '').forEach(function (line) {
+          if (line.length < 30) return;
+          var k = norm(line);
+          if (seenText[k]) return;
+          seenText[k] = 1;
+          pool.push({ src: 'doc', page: pg.page, text: line });
+        });
       });
     }
     if (!pool.length) return [];
@@ -551,7 +573,8 @@
     html += 'What your own material says, closest line first.';
     hits.slice(0, 3).forEach(function (h) {
       html += '<div style="margin:12px 0;padding-left:12px;border-left:2px solid rgba(182,255,59,0.45);' +
-        'color:var(--white);font-size:13.5px;line-height:1.6">' + esc(h.p.text) + '</div>';
+        'color:var(--white);font-size:13.5px;line-height:1.6">' + esc(h.p.text) +
+        (h.p.page ? ' <span class="pill">p' + h.p.page + '</span>' : '') + '</div>';
     });
     var used = hits.filter(function (h) { return h.p.src === 'card'; });
     if (used.length) {
