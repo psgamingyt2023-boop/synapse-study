@@ -24,7 +24,7 @@
   function splitSentences(text) {
     var out = [];
     String(text || '').replace(/\r\n?/g, '\n').split(/\n+/).forEach(function (raw) {
-      var line = raw.replace(/^\s*(?:[-*\u2022\u00b7\u2013]|\d+[.)])\s*/, '').trim();
+      var line = raw.replace(/^\s*(?:[-*\u2022\u00b7\u2013]|\d+(?:\.\d+)*[.)]?)\s+/, '').trim();
       if (!line) return;
       var buf = '', i, ch, m, prev, abbrev;
       for (i = 0; i < line.length; i++) {
@@ -251,12 +251,12 @@
       };
       var strong = /^(.{2,90}?)\s+(?:means|refer to|refers to|stand for|stands for|is defined as|are defined as|is called|are called|is known as|are known as|is termed|are termed|consists of)\s+(.{4,})$/i.exec(s);
       if (strong) {
-        var st = strong[1].replace(/^(the|a|an)\s+/i, '').trim();
+        var st = strong[1].replace(/^(the|a|an)\s+/i, '').replace(/^\d+(?:\.\d+)*[.)]?\s+/, '').trim();
         if (okTerm(st)) { push('What is ' + st + '?', s, 'definition'); continue; }
       }
       m = DEF_VERB.exec(s);
       if (m) {
-        var term = m[1].replace(/^(the|a|an)\s+/i, '').trim();
+        var term = m[1].replace(/^(the|a|an)\s+/i, '').replace(/^\d+(?:\.\d+)*[.)]?\s+/, '').trim();
         var pred = m[2].trim();
         var defines = /^(a|an|the|any|one|each|every|some|no|its|their|his|her|our|your|my|this|these|those|such)\b/i.test(pred);
         if (defines && okTerm(term)) {
