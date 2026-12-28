@@ -641,6 +641,7 @@ html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0
  * reads as depth rather than as clutter */
 .hero-chip { z-index: 5; }
 html.rig .orbit-wrap,
+html.rig .orbit-stage .orbit,
 html.rig .orbit-stage .core,
 html.rig .hero-balls { display: none; }
 
