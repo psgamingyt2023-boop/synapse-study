@@ -169,10 +169,22 @@ button { font: inherit; color: inherit; }
 /* The ghosted wordmark: SYNAPSE set huge behind the hero, wider than the viewport so the
  * word is never seen whole, clipped by .hero so it can never make a horizontal scrollbar.
  * Pure decoration: aria-hidden, no pointer events, no text selection, behind the content. */
+/* A fixed layer so the wordmark stays behind the page the whole way down. The layer clips
+ * the text, so the word can never widen the document, and it owns its own compositing
+ * layer so scrolling content does not repaint it. */
+.mark-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+  contain: strict;
+}
 .hero-mark {
   position: absolute;
   top: 0;
   left: 50%;
+  will-change: transform;
   transform: translateX(-50%);
   width: 100%;
   text-align: center;
