@@ -184,7 +184,7 @@ body.cursor-press .cursor { width: 26px; height: 26px; margin: -13px 0 0 -13px; 
 
 /* ---------- assembled text ---------- */
 .assemble .w { display: inline-block; overflow: hidden; vertical-align: bottom; }
-.assemble .w > span {
+html.fx .assemble .w > span {
   display: inline-block;
   transform: translateY(105%) rotate(3deg);
   opacity: 0;
