@@ -272,24 +272,61 @@ html.fx .hero h1 .ch {
 .orbit {
   position: absolute;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1.4px solid rgba(255, 255, 255, 0.16);
   inset: 0;
+  box-shadow: 0 0 26px rgba(118, 185, 0, 0.07);
+  transform: rotateZ(var(--tilt, 0deg)) rotateX(var(--rx, 72deg));
   transform-style: preserve-3d;
 }
+.orbit-wrap { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+.orbit span:nth-child(2) { left: auto; right: -3px; background: #ffffff; box-shadow: 0 0 10px rgba(255, 255, 255, 0.8); }
 .orbit span {
   position: absolute;
   top: 50%; left: -3px;
-  width: 6px; height: 6px;
-  margin-top: -3px;
+  width: 7px; height: 7px;
+  margin-top: -3.5px;
   border-radius: 50%;
   background: var(--green-bright);
   box-shadow: 0 0 14px var(--green-bright), 0 0 30px rgba(118, 185, 0, 0.6);
+  animation: dotGlow 3.6s ease-in-out infinite;
 }
-.orbit.o1 { inset: 6%; animation: spin 22s linear infinite; }
-.orbit.o2 { inset: 16%; animation: spin 15s linear infinite reverse; border-color: rgba(118, 185, 0, 0.35); }
-.orbit.o3 { inset: 26%; animation: spin 30s linear infinite; border-color: rgba(255, 255, 255, 0.14); }
-.orbit.o4 { inset: 36%; animation: spin 11s linear infinite reverse; border-color: rgba(182, 255, 59, 0.28); }
+.orbit span:nth-child(2) { animation-delay: -1.8s; }
+.orbit.o2 span { animation-duration: 4.4s; }
+.orbit.o4 span { animation-duration: 2.8s; }
+.orbit.o6 span { animation-duration: 5.1s; }
+@keyframes dotGlow {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.5); opacity: 1; }
+}
+.orbit.o1 { inset: 6%;  --tilt: 4deg;   --rx: 74deg; }
+.orbit.o2 { inset: 16%; --tilt: -34deg; --rx: 64deg; border-color: rgba(118, 185, 0, 0.5); }
+.orbit.o3 { inset: 26%; --tilt: 58deg;  --rx: 70deg; border-color: rgba(255, 255, 255, 0.22); }
+.orbit.o4 { inset: 36%; --tilt: -14deg; --rx: 58deg; border-color: rgba(182, 255, 59, 0.42); }
+.orbit.o5 { inset: 21%; --tilt: 39deg;  --rx: 74deg; border-color: rgba(118, 185, 0, 0.34); }
+.orbit.o6 { inset: 42%; --tilt: -61deg; --rx: 66deg; border-color: rgba(255, 255, 255, 0.18); }
+
+/* Each ring sits in its own tilted plane and the plane itself sweeps a full turn
+ * around the core, so the orbit moves rather than a static circle carrying a dot.
+ * Different periods per ring keep them from ever locking into one mechanical beat. */
+.orbit-spin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: orbitSpin 24s linear infinite;
+  will-change: transform;
+}
+.orbit-spin.o1 { animation-duration: 27s; }
+.orbit-spin.o2 { animation-duration: 18s; }
+.orbit-spin.o3 { animation-duration: 34s; }
+.orbit-spin.o4 { animation-duration: 12.5s; }
+.orbit-spin.o5 { animation-duration: 22s; }
+.orbit-spin.o6 { animation-duration: 30s; }
+@keyframes orbitSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-spin, .orbit span { animation: none; }
+}
 
 .core {
   position: relative;
@@ -325,6 +362,16 @@ html.fx .hero h1 .ch {
 .hero-chip.c3 { bottom: 34%; right: -6%; animation-delay: -5s; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 
+.scroll-progress {
+  position: fixed;
+  top: 0; left: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(118, 185, 0, 0.4), var(--green-bright));
+  box-shadow: 0 0 14px rgba(182, 255, 59, 0.6);
+  z-index: 61;
+  pointer-events: none;
+}
 .scroll-cue {
   position: absolute;
   left: 50%; bottom: 26px;
