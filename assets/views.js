@@ -454,6 +454,7 @@
       try { fn(); } catch (e) { if (window.console && console.warn) console.warn('motion skipped:', label); }
     };
     safe(M.initCanvas, 'canvas');
+    safe(function () { if (window.Deck3D) window.Deck3D.init(); }, 'deck3d');
     safe(M.initCursor, 'cursor');
     safe(M.initHero, 'hero');
     safe(M.initTilt, 'tilt');
@@ -466,6 +467,7 @@
     safe(M.runIntro, 'intro');
 
     A.renderDeck();
+    if (window.Deck3D) window.Deck3D.enter();
     A.refreshMeta();
     renderTimer();
     renderProgress();
