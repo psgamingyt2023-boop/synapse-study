@@ -535,3 +535,52 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 /* a PDF dropped anywhere on the notes panel */
 .pdf-drop { outline: 2px dashed rgba(182, 255, 59, 0.55); outline-offset: -10px; border-radius: 18px; }
 
+
+/* ---------- plan view: timetable, checklist, tips, quote ---------- */
+.plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.plan-card { border: 1px solid rgba(182, 255, 59, 0.14); border-radius: 14px; padding: 16px 18px; background: rgba(6, 10, 4, 0.42); }
+.plan-card h4 { margin: 0 0 4px; font-size: 15px; color: var(--white); }
+.plan-card .hint { margin: 0 0 12px; font-size: 12px; color: var(--dim); }
+.plan-wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .plan-grid { grid-template-columns: 1fr; } }
+
+.tt-grid { display: grid; gap: 8px; }
+.tt-day { border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 8px 10px; }
+.tt-day-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--dim); }
+.tt-day-head b { color: var(--white); font-size: 12.5px; letter-spacing: 0.04em; }
+.tt-empty { margin: 6px 0 0; font-size: 12px; color: var(--dim-2); }
+.tt-slot { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; }
+.tt-time { font-family: var(--mono); color: var(--green-bright); }
+.tt-subject { flex: 1; color: var(--white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-len { color: var(--dim); font-size: 11.5px; }
+.tt-btn { border: 1px solid rgba(255, 255, 255, 0.12); background: none; color: var(--dim); border-radius: 7px; font-size: 11px; padding: 2px 7px; cursor: pointer; }
+.tt-btn:hover { color: var(--white); border-color: rgba(182, 255, 59, 0.5); }
+.tt-del { font-size: 13px; line-height: 1; padding: 2px 6px; }
+
+.tt-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.tt-form input[type="text"] { flex: 1 1 140px; min-width: 120px; }
+.tt-form input, .tt-form select { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; color: var(--white); padding: 7px 9px; font-size: 12.5px; }
+
+.ck-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+.ck-row { display: flex; align-items: center; gap: 9px; padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); font-size: 13px; color: var(--white); cursor: pointer; }
+.ck-row input { accent-color: #b6ff3b; width: 15px; height: 15px; }
+.ck-row.done .ck-text { color: var(--dim); text-decoration: line-through; }
+.ck-text { flex: 1; }
+.ck-tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim-2); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 2px 6px; }
+
+.tip-list { display: grid; gap: 10px; }
+.tip-card { border-left: 2px solid rgba(182, 255, 59, 0.45); padding: 2px 0 2px 12px; }
+.tip-card b { color: var(--white); font-size: 12.5px; letter-spacing: 0.02em; }
+.tip-card p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--dim); }
+.tip-card .tip-2 { color: var(--dim-2); }
+
+.quote { margin: 0 0 10px; font-size: 15px; line-height: 1.6; color: var(--white); }
+.quote cite { display: block; margin-top: 6px; font-size: 12px; color: var(--dim); font-style: normal; }
+
+/* the plan forms lay out on one line: the shared input width rule would stack them */
+.tt-form input,
+.tt-form select { width: auto; flex: 0 0 auto; }
+.tt-form input[type="text"] { flex: 1 1 160px; min-width: 130px; }
+.tt-form select#tt-day { min-width: 74px; }
+.tt-form select#tt-len { min-width: 70px; }
+.tt-form input[type="time"] { min-width: 104px; }
