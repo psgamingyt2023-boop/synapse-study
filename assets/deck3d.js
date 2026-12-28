@@ -77,7 +77,7 @@
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
     gl.useProgram(prog);
 
-    count = window.innerWidth < 900 ? 700 : 1300;
+    count = window.innerWidth < 900 ? 1400 : 2600;
     var pos = new Float32Array(count * 3);
     var seed = new Float32Array(count);
     for (var i = 0; i < count; i++) {
@@ -241,6 +241,11 @@
     bindCards();
     if (window.SynapseMotion && window.SynapseMotion.addTask) window.SynapseMotion.addTask(frame);
     window.addEventListener('resize', resize, { passive: true });
+    /* The stage has no height until the first cards render, so the field would
+     * otherwise be sized once against an empty box and stay squashed. */
+    if (window.ResizeObserver) {
+      try { new ResizeObserver(function () { resize(); }).observe(stage); } catch (e) {}
+    }
     return mode;
   }
 
