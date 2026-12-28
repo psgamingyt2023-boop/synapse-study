@@ -48,16 +48,122 @@
 
   var DEF_VERB = /^(.{2,90}?)\s+(?:is|are|was|were|means|refers to|refer to|is defined as|are defined as|is called|are called|stands for)\s+(.{4,})$/i;
 
+  /* words that glue a sentence together rather than name anything in it */
+  var GLUE = {};
+  ('therefore because however although though through between during within without another several various different important usually generally typically following including according moreover furthermore consequently additionally instead rather while since before after above below under over which these those their there they them then than thus hence also just only even still much many more most such same other others some each both into onto upon from with about against across around').split(' ').forEach(function (w) { GLUE[w] = 1; });
+
   function keyTerm(sentence) {
     var words = sentence.replace(/[^\w\s'-]/g, ' ').split(/\s+/).filter(Boolean);
     var best = null, bestLen = 0;
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
+      var low = w.toLowerCase();
       if (w.length < 5) continue;
-      if (STOP[w.toLowerCase()]) continue;
+      if (STOP[low] || GLUE[low]) continue;
       if (w.length > bestLen) { best = w; bestLen = w.length; }
     }
     return best;
+  }
+
+  var PRONOUN = /^(it|this|that|there|these|they|he|she|we|you|one|which|what|who)$/i;
+
+  /* ---------- importance ranking ----------
+   * Pure local scoring: no network, no key, no model. Each candidate sentence is scored
+   * against the rest of the chapter it was pasted in, so the sentences carrying the
+   * chapter's own vocabulary rise and the ones that repeat the obvious sink. */
+  var CAUSAL = /\b(because|therefore|thus|hence|so that|results? in|leads? to|causes?|caused by|due to|as a result|in order to|gives? rise to|depends on)\b/i;
+  var DEF_STRONG = /\b(is|are|was|were)\s+(defined as|called|known as|termed)\b|\bmeans\b|\brefers to\b|\bstands for\b|\bconsists of\b/i;
+  var FILLER = /^(?:for example|for instance|e\.g\.|i\.e\.|in other words|as shown|as you can see|see figure|see table|note that|it is important to note|in conclusion|in summary|to summarise|to summarize|on the other hand|however|also|and|but|so)\b/i;
+  var EXAMPLE = /\b(for example|for instance|such as|e\.g\.|i\.e\.|imagine|suppose|consider the case|say you)\b/i;
+
+  function contentWords(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9%\s'.-]/g, ' ').split(/\s+/).filter(function (w) {
+      return w.length > 2 && !STOP[w];
+    });
+  }
+
+  function jaccard(a, b) {
+    var A = {}, B = {}, i, inter = 0;
+    for (i = 0; i < a.length; i++) A[a[i]] = 1;
+    for (i = 0; i < b.length; i++) B[b[i]] = 1;
+    var ka = Object.keys(A), kb = Object.keys(B);
+    for (i = 0; i < ka.length; i++) if (B[ka[i]]) inter++;
+    var uni = ka.length + kb.length - inter;
+    return uni ? inter / uni : 0;
+  }
+
+  /* score every sentence against the whole chapter, best first */
+  function rankSentences(sentences) {
+    var i, j, k, toks, seen, counts, N = Math.max(1, sentences.length);
+    var docs = [], df = {};
+    for (i = 0; i < sentences.length; i++) {
+      toks = contentWords(sentences[i]);
+      docs.push(toks);
+      seen = {};
+      for (j = 0; j < toks.length; j++) {
+        if (seen[toks[j]]) continue;
+        seen[toks[j]] = 1;
+        df[toks[j]] = (df[toks[j]] || 0) + 1;
+      }
+    }
+    var scored = [];
+    for (i = 0; i < sentences.length; i++) {
+      toks = docs[i];
+      var s = sentences[i];
+      if (!toks.length) continue;
+      counts = {};
+      for (j = 0; j < toks.length; j++) counts[toks[j]] = (counts[toks[j]] || 0) + 1;
+      var score = 0, distinct = 0;
+      for (k in counts) {
+        if (!Object.prototype.hasOwnProperty.call(counts, k)) continue;
+        var idf = Math.log(1 + N / (1 + df[k]));   /* words everywhere weigh almost nothing */
+        score += (counts[k] / toks.length) * idf;  /* term frequency, normalised for length */
+        distinct++;
+      }
+      score *= 10;
+      score += (distinct / toks.length) * 2.2;     /* density of distinct key terms */
+      if (DEF_STRONG.test(s)) score += 2.6;        /* definitions are what gets asked in exams */
+      if (DEF_VERB.test(s)) score += 1.2;
+      if (CAUSAL.test(s)) score += 1.4;            /* causal statements carry the reasoning */
+      if (/\d/.test(s)) score += 1.0;              /* numbers, dates, percentages, formulas */
+      if (s.length >= 60 && s.length <= 220) score += 0.4;
+      if (s.length < 40) score -= 1.6;
+      if (s.length > 320) score -= 0.8;
+      if (FILLER.test(s)) score -= 2.0;            /* connective filler, not content */
+      if (EXAMPLE.test(s)) score -= 0.9;           /* examples illustrate, they rarely test */
+      scored.push({ text: s, score: score, toks: toks });
+    }
+    scored.sort(function (a, b) { return b.score - a.score; });
+
+    /* drop near-duplicates: keep the higher scoring of any pair that says the same thing */
+    var kept = [], out = [];
+    for (i = 0; i < scored.length; i++) {
+      var dup = false;
+      var against = kept.length > 200 ? 200 : kept.length;   /* bound the cost on a long chapter */
+      for (j = 0; j < against; j++) {
+        if (jaccard(scored[i].toks, kept[j].toks) >= 0.7) { dup = true; break; }
+        if (scored[i].text.slice(0, 60).toLowerCase() === kept[j].text.slice(0, 60).toLowerCase()) { dup = true; break; }
+      }
+      if (dup) continue;
+      kept.push(scored[i]);
+      out.push(scored[i]);
+    }
+    return out;
+  }
+
+  /* a short prompt for the front of the card, cut around the blank, never the whole sentence */
+  function promptFor(sentence, term) {
+    var re = new RegExp('\\b' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+    var blanked = sentence.replace(re, '____');
+    if (blanked.indexOf('____') === -1) return null;
+    blanked = blanked.replace(/^(?:and|but|so|then|thus|hence|therefore|also|however|moreover|furthermore|because|since|while)\b[\s,]*/i, '');
+    if (blanked.indexOf('____') === -1) return null;
+    if (blanked.length <= 130) return blanked;
+    var at = blanked.indexOf('____');
+    var start = Math.max(0, at - 62), end = Math.min(blanked.length, at + 64);
+    var head = start > 0 ? '\u2026' : '';
+    var tail = end < blanked.length ? '\u2026' : '';
+    return head + blanked.slice(start, end).trim() + tail;
   }
 
   function parseNotes(text, opts) {
@@ -127,21 +233,28 @@
       if (used[i]) continue;
       sentences = sentences.concat(splitSentences(lines[i]));
     }
-    for (i = 0; i < sentences.length; i++) {
+    var ranked = rankSentences(sentences);
+    /* how many sentences the extractor actually weighed, so the UI can say so */
+    cards.considered = ranked.length;
+    cards.sentences = sentences.length;
+    for (i = 0; i < ranked.length; i++) {
       if (cards.length >= max) break;
-      var s = sentences[i];
-      if (s.length < 12) continue;
+      var s = ranked[i].text;
+      if (s.length < 24) continue;
       m = DEF_VERB.exec(s);
       if (m) {
         var term = m[1].replace(/^(the|a|an)\s+/i, '').trim();
-        var meaning = m[2].trim();
-        if (term.split(' ').length <= 8) { push(term, meaning, 'definition'); continue; }
+        if (term.split(' ').length <= 5 && term.length <= 60 && term.length >= 3 &&
+            !PRONOUN.test(term) && !/^(because|therefore|thus|hence|so|and|but|if|when|while|although|since|as|for|with|this|these)\b/i.test(term)) {
+          push('What is ' + term + '?', s, 'definition');
+          continue;
+        }
       }
       var term2 = keyTerm(s);
       if (!term2) continue;
-      var blanked = s.replace(new RegExp('\\b' + term2.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'), '____');
-      if (blanked.indexOf('____') === -1) continue;
-      push('Fill the blank: ' + blanked, term2, 'cloze');
+      var front = promptFor(s, term2);
+      if (!front) continue;
+      push(front, s, 'key');
     }
 
     return cards;
@@ -336,7 +449,7 @@
 
   return {
     DAY: DAY, MIN: MIN, uid: uid, clean: clean, splitSentences: splitSentences,
-    parseNotes: parseNotes, newCard: newCard, grade: grade, isMastered: isMastered,
+    parseNotes: parseNotes, rankSentences: rankSentences, promptFor: promptFor, newCard: newCard, grade: grade, isMastered: isMastered,
     dueCards: dueCards, nextDue: nextDue, shuffle: shuffle, buildQuiz: buildQuiz,
     checkAnswer: checkAnswer, normalizeAnswer: normalizeAnswer, computeStats: computeStats,
     dayStreak: dayStreak, formatDuration: formatDuration, formatClock: formatClock,
