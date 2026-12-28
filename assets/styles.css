@@ -633,8 +633,13 @@ html.fx .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 0;
   pointer-events: none;
+  background: none;
 }
+/* the chips sit above the rig and carry their own plate, so a ring passing under one
+ * reads as depth rather than as clutter */
+.hero-chip { z-index: 5; }
 html.rig .orbit-wrap,
 html.rig .orbit-stage .core,
 html.rig .hero-balls { display: none; }
