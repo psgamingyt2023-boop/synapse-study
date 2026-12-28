@@ -257,7 +257,6 @@
     try {
       return runIntroInner();
     } catch (e) {
-      // an intro that throws must still leave a usable page
       if (window.__introDrop) window.__introDrop();
       return Promise.resolve();
     }
@@ -286,7 +285,7 @@
     }
     var seen = false;
     try { seen = sessionStorage.getItem('synapse.intro') === '1'; } catch (e) {}
-    var duration = seen ? 600 : 1600;  // always under the page's own two-second cap
+    var duration = seen ? 600 : 1600;  // always under the page's two-second cap
 
     return new Promise(function (resolve) {
       var finished = false;
@@ -555,14 +554,14 @@
 
   /* The hidden states for text reveals are opt-in: they apply only from here, so a
    * motion layer that never loads, or that throws before this line, leaves every word
-   * on the page readable. Nothing on this page is invisible because an animation was
-   * supposed to clear it. */
+   * readable. Nothing on this page is invisible because an animation was meant to
+   * clear it. */
   function forceVisible() {
     try {
       document.documentElement.classList.remove('fx');
       var els = document.querySelectorAll('.reveal, .line, .assemble, .section-head');
       Array.prototype.forEach.call(els, function (el) { el.classList.add('in'); });
-    } catch (e) { /* visible is the default without the class anyway */ }
+    } catch (e) { /* visible is the default without the class */ }
   }
   window.__synapseForceVisible = forceVisible;
   try { document.documentElement.classList.add('fx'); } catch (e) {}
