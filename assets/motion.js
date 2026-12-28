@@ -229,6 +229,224 @@
     resize();
   }
 
+  /* ---------------- console particle field ---------------- */
+  /* The study console gets its own field rather than borrowing the page background:
+   * a depth-sorted layer behind the panel content and a sparse one above it, so the
+   * whole working area reads as space without a single word losing contrast. Depth
+   * drives size, speed and brightness; the pointer pushes motes aside and lights a
+   * soft aura; any click in the console sends a wave out from the centre. */
+  function makeSprite(rgb) {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    var g = c.getContext('2d');
+    if (!g) return null;
+    var grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grd.addColorStop(0, 'rgba(' + rgb + ',1)');
+    grd.addColorStop(0.3, 'rgba(' + rgb + ',0.5)');
+    grd.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function initConsoleField() {
+    var frame = document.querySelector('.studio-frame');
+    if (!frame) return;
+    var back = document.getElementById('console-fx');
+    var fore = document.getElementById('console-float');
+    var bctx = (back && back.getContext) ? back.getContext('2d') : null;
+    var fctx = (fore && fore.getContext) ? fore.getContext('2d') : null;
+    if (!bctx && !fctx) return;
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var w = 1, h = 1, motes = [], floaters = [];
+    var pulse = 0, mx = -999, my = -999, pointerOn = false;
+    var white = makeSprite('236,245,236'), green = makeSprite('158,224,52');
+
+    function sizeCanvas(c, ctx) {
+      if (!ctx) return;
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function build() {
+      var area = w * h;
+      var count = Math.round(Math.min(340, Math.max(80, area / 3200)));
+      var i, d;
+      motes = [];
+      for (i = 0; i < count; i++) {
+        d = 0.28 + Math.random() * 0.72;
+        motes.push({
+          x: Math.random() * w, y: Math.random() * h, px: 0, py: 0,
+          d: d,
+          r: (0.55 + Math.random() * 1.5) * (0.55 + d * 0.75),
+          vx: (Math.random() - 0.5) * 0.26 * d,
+          vy: (Math.random() - 0.5) * 0.26 * d - 0.06 * d,
+          a: (0.1 + Math.random() * 0.28) * (0.45 + d * 0.8),
+          hot: Math.random() < 0.16,
+          link: Math.random() < 0.5
+        });
+      }
+      /* a handful of out-of-focus blobs give the field depth without adding noise */
+      var bokeh = Math.round(Math.min(12, Math.max(4, area / 90000)));
+      for (i = 0; i < bokeh; i++) {
+        motes.push({
+          x: Math.random() * w, y: Math.random() * h, px: 0, py: 0,
+          d: 1,
+          r: 3.4 + Math.random() * 4.6,
+          vx: (Math.random() - 0.5) * 0.12,
+          vy: (Math.random() - 0.5) * 0.12 - 0.02,
+          a: 0.03 + Math.random() * 0.03,
+          hot: Math.random() < 0.5,
+          link: false
+        });
+      }
+      var fcount = Math.round(Math.min(44, Math.max(14, area / 21000)));
+      floaters = [];
+      for (i = 0; i < fcount; i++) {
+        floaters.push({
+          x: Math.random() * w, y: Math.random() * h,
+          r: 0.7 + Math.random() * 1.4,
+          vy: -(0.14 + Math.random() * 0.42),
+          vx: (Math.random() - 0.5) * 0.16,
+          a: 0.05 + Math.random() * 0.05,
+          ph: Math.random() * 6.28,
+          hot: Math.random() < 0.3
+        });
+      }
+    }
+
+    function size() {
+      var r = frame.getBoundingClientRect();
+      w = Math.max(1, Math.round(r.width));
+      h = Math.max(1, Math.round(r.height));
+      sizeCanvas(back, bctx);
+      sizeCanvas(fore, fctx);
+      build();
+      if (reduce) draw(0);
+    }
+
+    function draw(dt) {
+      var k = dt ? Math.min(2.4, dt / 16.67) : 1;
+      var i, a, b, n;
+
+      if (bctx) {
+        bctx.clearRect(0, 0, w, h);
+        for (i = 0; i < motes.length; i++) {
+          n = motes[i];
+          n.x += n.vx * k; n.y += n.vy * k;
+          if (n.x < -30) n.x = w + 30; else if (n.x > w + 30) n.x = -30;
+          if (n.y < -30) n.y = h + 30; else if (n.y > h + 30) n.y = -30;
+
+          if (pointerOn) {
+            var dx = n.x - mx, dy = n.y - my;
+            var d2 = dx * dx + dy * dy;
+            var reach = 20000 * n.d + 6000;
+            if (d2 < reach && d2 > 0.01) {
+              var f = (reach - d2) / reach;
+              var inv = 1 / Math.sqrt(d2);
+              var push = f * 1.9 * n.d;
+              n.x += dx * inv * push;
+              n.y += dy * inv * push;
+            }
+          }
+          n.px = n.x; n.py = n.y;
+        }
+
+        bctx.lineWidth = 1;
+        for (a = 0; a < motes.length; a++) {
+          var A = motes[a];
+          if (!A.link) continue;
+          for (b = a + 1; b < motes.length; b++) {
+            var B = motes[b];
+            if (!B.link) continue;
+            var ax = A.px - B.px, ay = A.py - B.py;
+            var dd = ax * ax + ay * ay;
+            if (dd < 13500) {
+              bctx.strokeStyle = 'rgba(118,185,0,' + ((1 - dd / 13500) * (0.14 + pulse * 0.18)).toFixed(3) + ')';
+              bctx.beginPath();
+              bctx.moveTo(A.px, A.py);
+              bctx.lineTo(B.px, B.py);
+              bctx.stroke();
+            }
+          }
+        }
+
+        for (i = 0; i < motes.length; i++) {
+          n = motes[i];
+          var near = 0;
+          if (pointerOn) {
+            var ex = n.px - mx, ey = n.py - my;
+            near = Math.max(0, 1 - Math.sqrt(ex * ex + ey * ey) / 240);
+          }
+          var s2 = n.r * 6 + near * 10;
+          bctx.globalAlpha = Math.min(1, n.a + near * 0.5 + pulse * 0.16);
+          bctx.drawImage(n.hot ? green : white, n.px - s2 / 2, n.py - s2 / 2, s2, s2);
+        }
+        bctx.globalAlpha = 1;
+
+        if (pointerOn) {
+          var rad = 220 + pulse * 160;
+          var g = bctx.createRadialGradient(mx, my, 0, mx, my, rad);
+          g.addColorStop(0, 'rgba(118,185,0,' + (0.11 + pulse * 0.05).toFixed(3) + ')');
+          g.addColorStop(1, 'rgba(118,185,0,0)');
+          bctx.fillStyle = g;
+          bctx.beginPath();
+          bctx.arc(mx, my, rad, 0, Math.PI * 2);
+          bctx.fill();
+        }
+      }
+
+      if (fctx) {
+        fctx.clearRect(0, 0, w, h);
+        for (i = 0; i < floaters.length; i++) {
+          var fl = floaters[i];
+          fl.ph += 0.01 * k;
+          fl.x += (fl.vx + Math.sin(fl.ph) * 0.2) * k;
+          fl.y += fl.vy * k;
+          if (fl.y < -24) { fl.y = h + 24; fl.x = Math.random() * w; }
+          if (fl.x < -24) fl.x = w + 24; else if (fl.x > w + 24) fl.x = -24;
+          var fs = fl.r * 5;
+          fctx.globalAlpha = fl.a;
+          fctx.drawImage(fl.hot ? green : white, fl.x - fs / 2, fl.y - fs / 2, fs, fs);
+        }
+        fctx.globalAlpha = 1;
+      }
+
+      pulse *= 0.94;
+      if (pulse < 0.002) pulse = 0;
+    }
+
+    function burst() {
+      pulse = 1;
+      for (var i = 0; i < motes.length; i++) {
+        var n = motes[i];
+        n.vx += (n.x - w / 2) * 0.006;
+        n.vy += (n.y - h / 2) * 0.006;
+      }
+    }
+
+    frame.addEventListener('mousemove', function (e) {
+      var r = frame.getBoundingClientRect();
+      mx = e.clientX - r.left; my = e.clientY - r.top; pointerOn = true;
+    }, { passive: true });
+    frame.addEventListener('mouseleave', function () { pointerOn = false; });
+    frame.addEventListener('click', function (e) {
+      var r = frame.getBoundingClientRect();
+      mx = e.clientX - r.left; my = e.clientY - r.top;
+      burst();
+    }, { passive: true });
+
+    if (!reduce) addTask(function (dt) { draw(dt); });
+    window.addEventListener('resize', size, { passive: true });
+    if (window.ResizeObserver) {
+      try { new ResizeObserver(size).observe(frame); } catch (e) {}
+    }
+    size();
+  }
+
   /* ---------------- custom cursor ---------------- */
   function initCursor() {
     if (!fine || reduce) return;
@@ -347,11 +565,28 @@
   }
 
   /* ---------------- hero orb: grow, then break ---------------- */
+  var heroState = { visual: null, core: null, wraps: [], balls: [] };
+
   function initHero() {
     var visual = document.getElementById('hero-visual');
     if (!visual) return;
     var core = visual.querySelector('.core');
     var orbits = Array.prototype.slice.call(visual.querySelectorAll('.orbit'));
+    heroState.visual = visual;
+    heroState.core = core;
+    heroState.wraps = orbits.map(function (o) {
+      if (o.parentNode && o.parentNode.classList && o.parentNode.classList.contains('orbit-wrap')) return o.parentNode;
+      var wrap = document.createElement('div');
+      wrap.className = 'orbit-wrap';
+      var spin = document.createElement('div');
+      spin.className = 'orbit-spin ' + o.className.replace('orbit', '').replace(/\s+/g, ' ').trim();
+      if (o.parentNode) {
+        o.parentNode.insertBefore(wrap, o);
+        wrap.appendChild(spin);
+        spin.appendChild(o);
+      }
+      return wrap;
+    });
     var balls = visual.querySelector('.hero-balls');
     var pieces = [];
     if (balls) {
@@ -393,6 +628,67 @@
         pc.el.style.opacity = (t * (1 - t * 0.35)).toFixed(3);
       });
     });
+  }
+
+  /* ---------------- rings fly in and assemble ---------------- */
+  function flyIn() {
+    var st = heroState;
+    if (!st.visual || reduce) return;
+    var wraps = st.wraps || [];
+    if (!wraps.length) return;
+    var starts = [];
+    var i;
+    for (i = 0; i < wraps.length; i++) {
+      var ang = (i / wraps.length) * Math.PI * 2 + 0.55;
+      var dist = 360 + i * 52;
+      var dx = Math.cos(ang) * dist;
+      var dy = Math.sin(ang) * dist;
+      var rot = (i % 2 ? 1 : -1) * (120 + i * 24);
+      starts.push({ dx: dx, dy: dy, rot: rot, el: wraps[i] });
+      wraps[i].style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) rotate(' + rot + 'deg) scale(1.85)';
+      wraps[i].style.opacity = '0';
+    }
+    if (st.core) {
+      st.core.style.transform = 'scale(0.3)';
+      st.core.style.opacity = '0';
+    }
+
+    function settle(el) {
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+
+    starts.forEach(function (s0, idx) {
+      setTimeout(function () {
+        spring({
+          from: 1, to: 0, stiffness: 74, damping: 11.5,
+          onUpdate: function (v) {
+            s0.el.style.transform = 'translate3d(' + (s0.dx * v).toFixed(1) + 'px,' + (s0.dy * v).toFixed(1) + 'px,0) rotate(' + (s0.rot * v).toFixed(1) + 'deg) scale(' + (1 + 0.85 * Math.abs(v)).toFixed(3) + ')';
+            s0.el.style.opacity = String(Math.max(0, Math.min(1, 1 - v * 0.95)));
+          },
+          onDone: function () { settle(s0.el); }
+        });
+      }, 70 + idx * 105);
+    });
+
+    if (st.core) {
+      setTimeout(function () {
+        spring({
+          from: 1, to: 0, stiffness: 96, damping: 12,
+          onUpdate: function (v) {
+            st.core.style.transform = 'scale(' + (1 - v * 0.7).toFixed(3) + ')';
+            st.core.style.opacity = String(Math.max(0, Math.min(1, 1 - v * 0.95)));
+          },
+          onDone: function () { settle(st.core); }
+        });
+      }, 240);
+    }
+
+    // nothing may stay hidden if a spring never finishes
+    setTimeout(function () {
+      wraps.forEach(function (w) { w.style.transform = ''; w.style.opacity = ''; });
+      if (st.core) { st.core.style.transform = ''; st.core.style.opacity = ''; }
+    }, 2600);
   }
 
   /* ---------------- headline assemble ---------------- */
@@ -484,6 +780,11 @@
       requestAnimationFrame(function () {
         var y = window.scrollY;
         if (nav) nav.classList.toggle('stuck', y > 24);
+        var bar = document.getElementById('scroll-progress');
+        if (bar) {
+          var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          bar.style.width = Math.min(100, Math.max(0, (y / max) * 100)).toFixed(2) + '%';
+        }
         if (visual && !reduce && y < 900) {
           var q = Math.min(1, y / 760);
           visual.style.setProperty('--par', (q * 40).toFixed(1) + 'px');
@@ -574,6 +875,7 @@
     assembleTitle: assembleTitle, initAssemble: initAssemble, initCanvas: initCanvas,
     initReveals: initReveals, initMagnets: initMagnets, initScroll: initScroll,
     initFeatureGlow: initFeatureGlow, initTilt: initTilt, initCursor: initCursor,
-    initHero: initHero, runIntro: runIntro, wipe: wipe, addTask: addTask
+    initHero: initHero, flyIn: flyIn, runIntro: runIntro, wipe: wipe, addTask: addTask,
+    initConsoleField: initConsoleField
   };
 })();
