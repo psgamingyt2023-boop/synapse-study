@@ -241,11 +241,25 @@
       if (cards.length >= max) break;
       var s = ranked[i].text;
       if (s.length < 24) continue;
+      /* a "What is X?" card only when the sentence really defines X: either a definition
+       * verb ("means", "refers to", "is defined as"), or "X is <a/the ...>" where the
+       * predicate names what X is. "Glucose is then used in respiration" is a use, so it
+       * falls through to the fill-the-blank form instead. */
+      var okTerm = function (t) {
+        return t.split(' ').length <= 5 && t.length <= 60 && t.length >= 3 && !PRONOUN.test(t) &&
+          !/^(because|therefore|thus|hence|so|and|but|if|when|while|although|since|as|for|with|this|these)\b/i.test(t);
+      };
+      var strong = /^(.{2,90}?)\s+(?:means|refer to|refers to|stand for|stands for|is defined as|are defined as|is called|are called|is known as|are known as|is termed|are termed|consists of)\s+(.{4,})$/i.exec(s);
+      if (strong) {
+        var st = strong[1].replace(/^(the|a|an)\s+/i, '').trim();
+        if (okTerm(st)) { push('What is ' + st + '?', s, 'definition'); continue; }
+      }
       m = DEF_VERB.exec(s);
       if (m) {
         var term = m[1].replace(/^(the|a|an)\s+/i, '').trim();
-        if (term.split(' ').length <= 5 && term.length <= 60 && term.length >= 3 &&
-            !PRONOUN.test(term) && !/^(because|therefore|thus|hence|so|and|but|if|when|while|although|since|as|for|with|this|these)\b/i.test(term)) {
+        var pred = m[2].trim();
+        var defines = /^(a|an|the|any|one|each|every|some|no|its|their|his|her|our|your|my|this|these|those|such)\b/i.test(pred);
+        if (defines && okTerm(term)) {
           push('What is ' + term + '?', s, 'definition');
           continue;
         }
