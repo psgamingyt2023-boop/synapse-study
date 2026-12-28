@@ -34,9 +34,9 @@
    * radians per second (tiny on purpose), tilt in radians off the screen plane, roll is
    * the in-screen rotation of the whole ellipse. */
   var FLAT = [
-    { rad: 1.72, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.64, lw: 1.2 },
-    { rad: 2.06, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.52, lw: 1.1 },
-    { rad: 2.40, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.40, lw: 1.0 }
+    { rad: 1.30, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.62, lw: 1.6 },
+    { rad: 1.62, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.50, lw: 1.5 },
+    { rad: 1.88, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.38, lw: 1.4 }
   ];
 
   /* moving system: spin is radians per second about the vertical axis; tilt and roll
@@ -44,16 +44,16 @@
    * hold the same relative angle. */
   var MOVE = [
     {
-      rad: 1.92, spin: 0.72, phase: 0.35,
+      rad: 1.78, spin: 0.72, phase: 0.35,
       tilt: 0.58, tiltAmp: 0.20, tiltRate: 0.131, tiltPhase: 0.0,
       roll: -0.18, rollAmp: 0.12, rollRate: 0.071, rollPhase: 1.4,
-      alpha: 1.0, lw: 1.7
+      alpha: 1.0, lw: 2.0
     },
     {
-      rad: 1.56, spin: -0.45, phase: 2.65,
+      rad: 1.48, spin: -0.45, phase: 2.65,
       tilt: 0.94, tiltAmp: 0.26, tiltRate: 0.087, tiltPhase: 2.1,
       roll: 0.42, rollAmp: 0.10, rollRate: 0.053, rollPhase: 0.6,
-      alpha: 0.9, lw: 1.6
+      alpha: 0.9, lw: 1.8
     }
   ];
 
@@ -158,11 +158,37 @@
     this.CY = this.H / 2;
     /* the widest ring, with perspective, has to clear the canvas edge */
     var half = Math.min(this.W, this.H) / 2;
-    var widest = 2.40 * 1.36;
-    this.R = Math.min(this.W, this.H) * 0.148;
+    var widest = 1.88 * 1.13;
+    this.R = Math.min(this.W, this.H) * 0.225;
     if (this.R * widest > half - 8) { this.R = (half - 8) / widest; }
-    this.F = Math.max(this.R * 6.5, 240);
+    /* a long lens: the spin about the vertical axis does the work, and a strong
+     * perspective would push the rings off the canvas edge */
+    this.F = Math.max(this.R * 18, 600);
+    this.buildGradients();
     if (this.reduce) { this.draw(0); }
+  };
+
+
+  /* the sphere and its bloom are the same gradients every frame, so they are built once
+   * per resize and drawn through a scale for the breathing pulse. No per-frame gradient
+   * allocation, no shadowBlur anywhere in this file. */
+  Orb.prototype.buildGradients = function () {
+    var ctx = this.ctx, R = this.R, glow = this.cfg.glow;
+    var s = ctx.createRadialGradient(-R * 0.18, -R * 0.22, R * 0.05, 0, 0, R);
+    s.addColorStop(0, '#ffffff');
+    s.addColorStop(0.11, '#f2ffc6');
+    s.addColorStop(0.38, '#9fe22c');
+    s.addColorStop(0.74, '#4d870b');
+    s.addColorStop(1, '#132400');
+    this._sphereGrad = s;
+    var br = Math.min(R * 2.45, Math.min(this.W, this.H) / 2 - 2);
+    this.bloomR = br;
+    var b = ctx.createRadialGradient(0, 0, R * 0.70, 0, 0, br);
+    b.addColorStop(0, 'rgba(190,255,80,' + (0.30 + 0.12 * glow).toFixed(3) + ')');
+    b.addColorStop(0.34, 'rgba(150,220,40,' + (0.15 + 0.07 * glow).toFixed(3) + ')');
+    b.addColorStop(0.68, 'rgba(118,185,0,' + (0.06 * glow).toFixed(3) + ')');
+    b.addColorStop(1, 'rgba(118,185,0,0)');
+    this._bloomGrad = b;
   };
 
   /* a point on a ring: circle in the screen plane, spun about the vertical axis, tipped
@@ -295,23 +321,18 @@
     }
 
     /* ---- the sphere, breathing in place ---- */
-    var g = ctx.createRadialGradient(this.CX - R * 0.18, this.CY - R * 0.22, R * 0.06, this.CX, this.CY, R);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.11, '#f2ffc6');
-    g.addColorStop(0.38, '#9fe22c');
-    g.addColorStop(0.74, '#4d870b');
-    g.addColorStop(1, '#132400');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(this.CX, this.CY, R, 0, TAU); ctx.fill();
-
-    var br = Math.min(R * 1.85, Math.min(this.W, this.H) / 2 - 4);
-    var bl = ctx.createRadialGradient(this.CX, this.CY, R * 0.85, this.CX, this.CY, br);
-    var ga = (0.18 + 0.10 * glow) * (0.92 + 0.08 * Math.sin(t * 0.85));
-    bl.addColorStop(0, 'rgba(170,240,50,' + ga.toFixed(3) + ')');
-    bl.addColorStop(0.5, 'rgba(118,185,0,' + (0.05 * glow).toFixed(3) + ')');
-    bl.addColorStop(1, 'rgba(118,185,0,0)');
-    ctx.fillStyle = bl;
-    ctx.beginPath(); ctx.arc(this.CX, this.CY, br, 0, TAU); ctx.fill();
+    if (!this._sphereGrad) { this.buildGradients(); }
+    var k = R / this.R;
+    ctx.save();
+    ctx.translate(this.CX, this.CY);
+    ctx.scale(k, k);
+    ctx.fillStyle = this._sphereGrad;
+    ctx.beginPath(); ctx.arc(0, 0, this.R, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.90 + 0.10 * Math.sin(t * 0.85);
+    ctx.fillStyle = this._bloomGrad;
+    ctx.beginPath(); ctx.arc(0, 0, this.bloomR, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
 
     /* ---- front halves: bright, over the sphere ---- */
     for (i = 0; i < this.rings.length; i++) {
@@ -319,13 +340,13 @@
       v = this.visibility(ring);
       if (v.vis <= 0) { continue; }
       this.strokeRing(ring, v.grow, true,
-        'rgba(150,230,40,' + (ring.alpha * v.vis * 0.17).toFixed(3) + ')', ring.lw * 4.5, R);
+        'rgba(150,230,40,' + (ring.alpha * v.vis * 0.15).toFixed(3) + ')', ring.lw * 5.5, R);
       this.strokeRing(ring, v.grow, true,
         'rgba(206,255,130,' + (ring.alpha * v.vis).toFixed(3) + ')', ring.lw, R);
     }
 
     /* ---- the travelling nodes ---- */
-    var nodeR = Math.max(2.0, R * 0.036);
+    var nodeR = Math.max(2.6, R * 0.050);
     for (i = 0; i < NODES.length; i++) {
       var nd = NODES[i];
       ring = this.rings[nd.ring];
