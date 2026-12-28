@@ -477,6 +477,87 @@
   var pdfBusy = false;
   var pdfDoc = null;
   var pdfTotal = 0;
+  /* the last imported document: its pages, its full text and the outline shown in the
+   * notes panel, kept so the explain box can read all of it and the toggle can show it */
+  var pdfPages = [];
+  var pdfName = '';
+  var pdfBefore = null;
+  var pdfFullText = '';
+  var pdfOutline = null;
+
+  /* ---------- imported documents, kept across a reload ----------
+   * A chapter is megabytes, so these go to IndexedDB rather than localStorage. Each one
+   * is stored whole (every page, its text) so the explain box can read a line from page
+   * 40 after a reload, and so more than one document can be chosen between. */
+  var DB_NAME = 'synapse-docs', DB_STORE = 'docs';
+  var pdfDocs = [];
+  var pdfActiveId = '';
+
+  function openDocDb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('no indexeddb')); return; }
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'id' });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error('db')); };
+    });
+  }
+
+  function docsTx(mode, run) {
+    return openDocDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, mode);
+        var store = tx.objectStore(DB_STORE);
+        var out = run(store);
+        tx.oncomplete = function () { resolve(out && out.result !== undefined ? out.result : out); };
+        tx.onerror = function () { reject(tx.error || new Error('tx')); };
+      });
+    });
+  }
+
+  function saveDoc(doc) {
+    return docsTx('readwrite', function (store) { return store.put(doc); }).catch(function () {});
+  }
+
+  function loadDocs() {
+    return docsTx('readonly', function (store) { return store.getAll(); })
+      .then(function (rows) {
+        pdfDocs = (rows || []).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+        return pdfDocs;
+      })
+      .catch(function () { return []; });
+  }
+
+  function activeDoc() {
+    for (var i = 0; i < pdfDocs.length; i++) if (pdfDocs[i].id === pdfActiveId) return pdfDocs[i];
+    return pdfDocs[0] || null;
+  }
+
+  function useDoc(doc) {
+    if (!doc) return;
+    pdfActiveId = doc.id;
+    pdfName = doc.name || '';
+    pdfPages = doc.pages || [];
+    pdfFullText = doc.text || '';
+    pdfOutline = doc.outline || null;
+    var pick = document.getElementById('pdf-docs');
+    if (pick) pick.value = doc.id;
+  }
+
+  function renderDocPicker() {
+    var pick = document.getElementById('pdf-docs');
+    var row = document.getElementById('pdf-docs-row');
+    if (!pick || !row) return;
+    if (pdfDocs.length < 2) { row.style.display = 'none'; pick.innerHTML = ''; return; }
+    pick.innerHTML = pdfDocs.map(function (d) {
+      return '<option value="' + esc(d.id) + '">' + esc(d.name || 'document') + ' · ' + (d.pages || []).length + ' pages</option>';
+    }).join('');
+    pick.value = pdfActiveId || (pdfDocs[0] && pdfDocs[0].id) || '';
+    row.style.display = 'flex';
+  }
 
   function pdfStatus(text) {
     var el = document.getElementById('pdf-status');
@@ -541,25 +622,74 @@
     return batch();
   }
 
-  function finishPdf(pages, text, total, capped) {
+  function finishPdf(pageList, text, total, capped) {
     var countEl = document.getElementById('card-count');
     var want = countEl ? parseInt(countEl.value, 10) || 12 : 12;
+    var pages = pageList.length;
     var letters = (text.match(/[A-Za-z]/g) || []).length;
     if (!text || letters < 25 * Math.max(1, pages)) {
       pdfStatus('This file is images, there is no text inside it to read. Paste or type the text instead.');
       return 0;
     }
+    /* The notes panel gets an outline of the document, not the document. The full text is
+     * kept so nothing is lost: the toggle under the picker shows it, and the explain box
+     * reads both. */
+    var Core = window.StudyCore;
+    var outline = Core && Core.outlineFromPages ? Core.outlineFromPages(pageList, { sections: 6, bullets: 4 }) : null;
+    var notesText = outline && outline.kept ? Core.outlineText(outline) : text;
+    pdfFullText = text;
+    pdfPages = pageList;
+    pdfOutline = outline;
     var notes = document.getElementById('notes');
-    if (notes) notes.value = text;
-    var added = buildFromNotes(text, { count: want });
+    if (notes) notes.value = notesText;
+    var full = document.getElementById('pdf-full');
+    var fullRow = document.getElementById('pdf-full-row');
+    var fullBox = document.getElementById('pdf-full-text');
+    if (full) full.hidden = !outline || !outline.kept;
+    if (fullRow) fullRow.style.display = outline && outline.kept ? 'flex' : 'none';
+    if (full) full.textContent = 'Show full text';
+    if (fullBox) { fullBox.hidden = true; fullBox.textContent = ''; }
+    /* the deck has to be the new document's: cards left over from the last import read
+     * as if this file produced them. Replace, say so, and keep the old deck one tap away. */
+    pdfBefore = state.cards.slice();
+    state.cards = [];
+    /* cards come from the outline's points, never from its headings: a heading is a
+     * label, and a card whose front is "Photosynthesis" tests nothing */
+    var cardText = outline && outline.kept
+      ? outline.sections.reduce(function (acc, sec) {
+          return acc.concat(sec.bullets.map(function (b) { return b.text; }));
+        }, []).join('\n')
+      : text;
+    var added = buildFromNotes(cardText, { count: want, silent: true });
     var st = state.lastExtract || { considered: 0, kept: 0 };
     if (!added) {
       pdfStatus('Read ' + pages + ' of ' + total + ' pages but nothing worth keeping came out of them. Try another range.');
       return 0;
     }
     pdfStatus('Read ' + pages + ' of ' + total + ' page' + (total === 1 ? '' : 's') + (capped ? ' (first ' + PDF_MAX_PAGES + ' only)' : '') +
+      (outline && outline.kept ? ' · outline of ' + outline.sections.length + ' sections, ' + outline.kept + ' points' : '') +
       ' · scored ' + st.considered + ' sentence' + (st.considered === 1 ? '' : 's') +
-      ' · kept ' + added + ' card' + (added === 1 ? '' : 's') + '.');
+      ' · replaced your deck with ' + added + ' card' + (added === 1 ? '' : 's') +
+      (pdfName ? ' from ' + pdfName : '') +
+      (outline && outline.kept && added < Math.min(want, outline.kept)
+        ? ' (the outline has ' + outline.kept + ' points and ' + added + ' cards came out of them)'
+        : '') + '.');
+    var undo = document.getElementById('pdf-undo');
+    if (undo) undo.hidden = !(pdfBefore && pdfBefore.length);
+    /* keep the document itself, so a reload does not lose it and the explain box can
+     * still quote page 40 */
+    var doc = {
+      id: 'doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      name: pdfName || 'document',
+      at: Date.now(),
+      pages: pageList,
+      text: text,
+      outline: outline
+    };
+    pdfDocs.unshift(doc);
+    useDoc(doc);
+    renderDocPicker();
+    saveDoc(doc);
     return added;
   }
 
@@ -573,7 +703,7 @@
       pdfStatus('Reading page ' + n + ' of ' + to + '…');
     }).then(function (lines) {
       pdfBusy = false;
-      finishPdf(to - from + 1, lines.join('\n\n'), pdfTotal, capped);
+      finishPdf(lines.map(function (t, i) { return { page: from + i, text: t }; }), lines.join('\n\n'), pdfTotal, capped);
     }).catch(function () {
       pdfBusy = false;
       pdfStatus('That PDF could not be read. Paste the text instead.');
@@ -583,6 +713,7 @@
   function openPdf(file) {
     if (!file || pdfBusy) return;
     var name = file.name || 'file';
+    pdfName = name;
     if (!/\.pdf$/i.test(name) && file.type !== 'application/pdf') {
       pdfStatus('That is not a PDF. Pick a .pdf file, or paste the text instead.');
       return;
@@ -634,6 +765,40 @@
       input.value = '';
       openPdf(file);
     });
+    var pickDocs = document.getElementById('pdf-docs');
+    if (pickDocs) {
+      pickDocs.addEventListener('change', function () {
+        var want = pickDocs.value;
+        for (var i = 0; i < pdfDocs.length; i++) if (pdfDocs[i].id === want) { useDoc(pdfDocs[i]); toast('Reading ' + pdfDocs[i].name); return; }
+      });
+    }
+    loadDocs().then(function (rows) {
+      if (rows && rows.length) { useDoc(rows[0]); }
+      renderDocPicker();
+    });
+    var undoBtn = document.getElementById('pdf-undo');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', function () {
+        if (!pdfBefore) return;
+        state.cards = pdfBefore;
+        pdfBefore = null;
+        save();
+        renderDeck();
+        undoBtn.hidden = true;
+        toast('Your previous deck is back');
+      });
+    }
+    var fullBtn = document.getElementById('pdf-full');
+    if (fullBtn) {
+      fullBtn.addEventListener('click', function () {
+        var box = document.getElementById('pdf-full-text');
+        if (!box) return;
+        var showing = !box.hidden;
+        box.hidden = showing;
+        if (!showing) box.textContent = pdfFullText || '';
+        fullBtn.textContent = showing ? 'Show full text' : 'Hide full text';
+      });
+    }
     var readBtn = document.getElementById('pdf-read');
     if (readBtn) {
       readBtn.addEventListener('click', function () {
@@ -698,6 +863,13 @@
     renderDeck: renderDeck, refreshMeta: refreshMeta, buildFromNotes: buildFromNotes,
     startQuiz: startQuiz, renderQuizTop: renderQuizTop, wire: wire, toast: toast,
     status: status, minutesToday: minutesToday, $: $, $$: $$, esc: esc,
-    SAMPLE_NOTES: SAMPLE_NOTES, STORE_KEY: STORE_KEY, openPdf: openPdf
+    SAMPLE_NOTES: SAMPLE_NOTES, STORE_KEY: STORE_KEY, openPdf: openPdf,
+    /* the last imported document, for the explain box: its pages carry the page numbers
+     * so an answer can say which page a line came from */
+    pdfDoc: function () {
+      var d = activeDoc();
+      if (d) return { id: d.id, name: d.name, pages: d.pages, text: d.text, outline: d.outline };
+      return { name: pdfName, pages: pdfPages, text: pdfFullText, outline: pdfOutline };
+    }
   };
 })();
