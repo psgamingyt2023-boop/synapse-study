@@ -246,9 +246,10 @@
       var others = cards.filter(function (o) { return o.id !== c.id && o.back && o.back !== c.back; });
       var distractors = shuffle(others, rnd).slice(0, 3).map(function (o) { return o.back; });
       var options = shuffle([c.back].concat(distractors), rnd);
+      var typed = (idx % 3 === 2) || options.length < 3;
       return {
         id: c.id, n: idx + 1, front: c.front, answer: c.back,
-        options: options, type: options.length >= 3 ? 'choice' : 'type'
+        options: typed ? [] : options, type: typed ? 'type' : 'choice'
       };
     });
   }
