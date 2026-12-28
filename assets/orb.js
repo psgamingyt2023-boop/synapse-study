@@ -1,8 +1,18 @@
-/* Synapse — the orb rig. Rings in real 3D planes, drawn on a canvas so each ring can
- * pass in front of the sphere and behind it, which CSS cannot do on a sphere. Plain
- * ES5. If anything here fails the CSS rings are still in the page underneath. */
+/* Synapse — the orb. Four rings, each on its own tilted plane, each sweeping a full
+ * turn through 3D so the arc that was behind the sphere comes back over the front of
+ * it. Few elements, big contrast: the depth has to be unmistakable at a glance.
+ * Plain ES5, 2D canvas, no WebGL. If this file fails the CSS rings stay in place. */
 (function () {
   'use strict';
+
+  /* per ring: squash (how far the plane is tipped toward the viewer), start angle,
+   * seconds per full turn, radius, and how bright its line is */
+  var RINGS = [
+    { tip: 1.12, a0: 0.0,  turn: 8.0,  rad: 1.66, alpha: 1.00 },
+    { tip: 0.86, a0: 2.1,  turn: 11.5, rad: 1.38, alpha: 0.92 },
+    { tip: 1.30, a0: 4.0,  turn: 15.0, rad: 1.98, alpha: 0.80 },
+    { tip: 0.66, a0: 5.4,  turn: 21.0, rad: 1.14, alpha: 0.66 }
+  ];
 
   function init() {
     var host = document.getElementById('hero-visual');
@@ -14,34 +24,18 @@
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var dpr = Math.min(window.devicePixelRatio || 1, 1.6);
     var W = 1, H = 1, CX = 0, CY = 0, R = 1, F = 900;
-    var rings = [], dots = [], t = 0, hover = 0, hoverTarget = 0;
-    var px = 0, py = 0, pointerOn = false;
-    var assembly = 0, assembling = false, asmStart = 0;
-    var started = false;
-
-    var RING_TILTS = [
-      [0.06, 0.02], [-1.30, 0.22], [1.18, -0.30], [0.72, 1.34],
-      [-0.62, -1.12], [1.44, 0.68], [-1.52, -0.42]
-    ];
+    var t = 0, hover = 0, hoverTarget = 0, px = 0, py = 0, pointerOn = false;
+    var assembling = false, asmStart = 0, started = false;
+    var rings = [];
 
     function build() {
-      var i;
       rings = [];
-      dots = [];
-      for (i = 0; i < RING_TILTS.length; i++) {
-        var k = i / (RING_TILTS.length - 1);
-        var ring = {
-          rad: 1.28 + k * 0.62,
-          ax: RING_TILTS[i][0],
-          ay: RING_TILTS[i][1],
-          spin: (0.10 + (i % 4) * 0.055) * (i % 2 ? -1 : 1),
-          phase: (i * 0.9) % 6.283,
-          alpha: 0.5 - k * 0.16,
-          delay: i * 90
-        };
-        rings.push(ring);
-        dots.push({ ring: i, at: (i * 1.7) % 6.283, speed: 0.34 + (i % 3) * 0.11, size: i % 3 === 0 ? 3.4 : 2.6 });
-        if (i % 2 === 0) dots.push({ ring: i, at: ((i * 1.7) % 6.283) + 3.14, speed: 0.34 + (i % 3) * 0.11, size: 2.2 });
+      for (var i = 0; i < RINGS.length; i++) {
+        var cfg = RINGS[i];
+        rings.push({
+          tip: cfg.tip, a0: cfg.a0, turn: cfg.turn, rad: cfg.rad, alpha: cfg.alpha,
+          dot: cfg.a0 * 1.7, dotSpeed: 0.22 + i * 0.05, delay: i * 120
+        });
       }
     }
 
@@ -53,152 +47,158 @@
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       CX = W / 2; CY = H / 2;
-      R = Math.min(W, H) * 0.19;
-      F = Math.min(W, H) * 2.1;
+      /* keep every ring, and the glow around the sphere, clear of the canvas edge:
+       * nothing may ever be cut by a straight line, and the canvas must leave no
+       * visible box of its own against the page */
+      var half = Math.min(W, H) / 2;
+      var maxR = half - 10;
+      R = Math.min(W, H) * 0.225;
+      var widest = 1.98;
+      if (R * widest > maxR * 0.92) R = (maxR * 0.92) / widest;
+      F = Math.min(W, H) * 2.0;
       if (reduce) draw(0);
     }
 
-    /* rotate a point on a ring plane into view space, then project it */
-    function project(ring, ang, out) {
-      var x = Math.cos(ang) * ring.rad * R;
-      var y = Math.sin(ang) * ring.rad * R;
-      var z = 0;
-      var ca = Math.cos(ring.ax), sa = Math.sin(ring.ax);
-      var y1 = y * ca - z * sa;
-      var z1 = y * sa + z * ca;
-      var cb = Math.cos(ring.ay), sb = Math.sin(ring.ay);
-      var x2 = x * cb + z1 * sb;
-      var z2 = -x * sb + z1 * cb;
-      var p = 1 + (hover * 0.06) * (py / 300);
-      var y2 = y1 * p;
-      var s = F / (F + z2);
-      out.x = CX + x2 * s;
-      out.y = CY + y2 * s;
-      out.z = z2;
-      out.s = s;
+    var pt = { x: 0, y: 0, z: 0, s: 1 };
+
+    /* A point on the ring: start on a circle in the XZ-ish plane, tip it toward the
+     * viewer, then sweep the whole plane about the view axis. That sweep is what the
+     * eye reads as the ring turning through 360. */
+    function ringPoint(ring, ang, grow, out) {
+      var cx = Math.cos(ang) * ring.rad * R * grow;
+      var cy = Math.sin(ang) * ring.rad * R * grow;
+      var ct = Math.cos(ring.tip), st = Math.sin(ring.tip);
+      var y1 = cy * ct;
+      var z1 = cy * st;
+      var th = ring.a0 + (t / ring.turn) * 6.283185 + hover * 0.35;
+      var c2 = Math.cos(th), s2 = Math.sin(th);
+      var x2 = cx * c2 - y1 * s2;
+      var y2 = cx * s2 + y1 * c2;
+      var lift = 1 + hover * 0.05 * ((py - CY) / (H || 1));
+      var sc = F / (F + z1);
+      out.x = CX + x2 * sc;
+      out.y = CY + y2 * sc * lift;
+      out.z = z1;
+      out.s = sc;
       return out;
     }
 
-    function behindSphere(x, y, z) {
+    function behind(x, y, z) {
       if (z <= 0) return false;
       var dx = x - CX, dy = y - CY;
-      return (dx * dx + dy * dy) < (R * R * 0.94);
+      return (dx * dx + dy * dy) < (R * R * 0.92);
     }
 
-    var pA = {}, pB = {};
+    var A = {}, B = {};
 
     function draw(dt) {
       if (dt) t += dt / 1000;
-      ctx.clearRect(0, 0, W, H);
       hover += (hoverTarget - hover) * 0.08;
+      ctx.clearRect(0, 0, W, H);
 
-      var tilt = hover * 0.30;
-      var i, j;
+      var i, j, ring, grow, vis;
+      var STEPS = 132;
 
-      // ---- rings behind the sphere, and the outside-the-sphere parts of every ring
+      // ---- rear arcs first: they are dimmer, and hidden where the sphere is
       for (i = 0; i < rings.length; i++) {
-        var ring = rings[i];
-        var vis = 1;
+        ring = rings[i];
+        vis = 1;
+        grow = 1;
         if (assembling) {
           var el = t * 1000 - asmStart - ring.delay;
-          vis = el <= 0 ? 0 : Math.min(1, el / 420);
+          vis = el <= 0 ? 0 : Math.min(1, el / 520);
+          grow = 1 + (1 - vis) * 1.4;
         }
         if (vis <= 0) continue;
-        var grow = assembling ? (1 + (1 - vis) * 1.5) : 1;
-        ring._rad = ring.rad * grow;
-        ring._ax = ring.ax + (1 - vis) * 1.1;
-        var steps = 90;
-        ctx.lineWidth = 1.15;
-        for (j = 0; j < steps; j++) {
-          var a0 = ring.phase + (j / steps) * 6.283;
-          var a1 = ring.phase + ((j + 1) / steps) * 6.283;
-          var sa = Math.sin(ring.spin * t + hover * 0.4);
-          var r0 = { rad: ring._rad, ax: ring._ax + tilt * 0.4, ay: ring.ay + sa * 0.10 };
-          project(r0, a0, pA); project(r0, a1, pB);
-          var midX = (pA.x + pB.x) / 2, midY = (pA.y + pB.y) / 2, midZ = (pA.z + pB.z) / 2;
-          if (behindSphere(midX, midY, midZ)) continue;
-          var depth = 0.35 + 0.65 * (1 - Math.min(1, Math.abs(midZ) / (R * 1.6)));
-          ctx.strokeStyle = 'rgba(150,226,40,' + (ring.alpha * vis * (midZ > 0 ? 0.55 : 1) * depth).toFixed(3) + ')';
-          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+        ctx.lineWidth = 1.4;
+        for (j = 0; j < STEPS; j++) {
+          var a0 = (j / STEPS) * 6.283185;
+          var a1 = ((j + 1) / STEPS) * 6.283185;
+          ringPoint(ring, a0, grow, A);
+          ringPoint(ring, a1, grow, B);
+          var mz = (A.z + B.z) / 2;
+          if (mz <= 0) continue;
+          if (behind((A.x + B.x) / 2, (A.y + B.y) / 2, mz)) continue;
+          ctx.strokeStyle = 'rgba(122,196,32,' + (ring.alpha * vis * 0.34).toFixed(3) + ')';
+          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
         }
       }
 
-      // ---- the sphere itself
-      var g = ctx.createRadialGradient(CX - R * 0.16, CY - R * 0.2, R * 0.08, CX, CY, R * 1.02);
+      // ---- the sphere
+      var g = ctx.createRadialGradient(CX - R * 0.18, CY - R * 0.22, R * 0.06, CX, CY, R);
       g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.18, '#e8ffb0');
-      g.addColorStop(0.46, '#9be02a');
-      g.addColorStop(0.78, '#4f8a0c');
-      g.addColorStop(1, 'rgba(20,40,0,0.9)');
+      g.addColorStop(0.16, '#eaffb4');
+      g.addColorStop(0.44, '#9fe22c');
+      g.addColorStop(0.76, '#4d870b');
+      g.addColorStop(1, '#132400');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(CX, CY, R, 0, 6.283); ctx.fill();
 
-      // bloom
-      var bl = ctx.createRadialGradient(CX, CY, R * 0.85, CX, CY, R * 2.3);
-      bl.addColorStop(0, 'rgba(160,235,40,' + (0.20 + hover * 0.10).toFixed(3) + ')');
-      bl.addColorStop(0.5, 'rgba(118,185,0,0.06)');
+      /* the bloom fades to nothing before it reaches the canvas edge, so the canvas
+       * never paints a rectangle of its own over the page */
+      var br = Math.min(R * 1.85, Math.min(W, H) / 2 - 4);
+      var bl = ctx.createRadialGradient(CX, CY, R * 0.85, CX, CY, br);
+      bl.addColorStop(0, 'rgba(170,240,50,' + (0.20 + hover * 0.10).toFixed(3) + ')');
+      bl.addColorStop(0.5, 'rgba(118,185,0,0.05)');
       bl.addColorStop(1, 'rgba(118,185,0,0)');
       ctx.fillStyle = bl;
-      ctx.beginPath(); ctx.arc(CX, CY, R * 2.3, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(CX, CY, br, 0, 6.283); ctx.fill();
 
-      // ---- the parts of each ring that pass in front of the sphere
+      // ---- front arcs: bright, drawn over the sphere
       for (i = 0; i < rings.length; i++) {
-        var rg = rings[i];
-        if (rg._rad == null) continue;
-        var v2 = 1;
+        ring = rings[i];
+        vis = 1; grow = 1;
         if (assembling) {
-          var e2 = t * 1000 - asmStart - rg.delay;
-          v2 = e2 <= 0 ? 0 : Math.min(1, e2 / 420);
+          var e2 = t * 1000 - asmStart - ring.delay;
+          vis = e2 <= 0 ? 0 : Math.min(1, e2 / 520);
+          grow = 1 + (1 - vis) * 1.4;
         }
-        if (v2 <= 0) continue;
-        var steps2 = 90;
-        for (j = 0; j < steps2; j++) {
-          var b0 = rg.phase + (j / steps2) * 6.283;
-          var b1 = rg.phase + ((j + 1) / steps2) * 6.283;
-          var sb2 = Math.sin(rg.spin * t + hover * 0.4);
-          var rr = { rad: rg._rad, ax: rg._ax + tilt * 0.4, ay: rg.ay + sb2 * 0.10 };
-          project(rr, b0, pA); project(rr, b1, pB);
-          var mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2, mz = (pA.z + pB.z) / 2;
-          if (mz <= 0 || !behindSphere(mx, my, mz)) {
-            if (mz <= 0) continue;
+        if (vis <= 0) continue;
+        for (var pass = 0; pass < 2; pass++) {
+          ctx.lineWidth = pass ? 2.6 : 7;
+          for (j = 0; j < STEPS; j++) {
+            var b0 = (j / STEPS) * 6.283185;
+            var b1 = ((j + 1) / STEPS) * 6.283185;
+            ringPoint(ring, b0, grow, A);
+            ringPoint(ring, b1, grow, B);
+            var mz2 = (A.z + B.z) / 2;
+            if (mz2 > 0) continue;
+            ctx.strokeStyle = pass
+              ? 'rgba(206,255,130,' + (ring.alpha * vis).toFixed(3) + ')'
+              : 'rgba(150,230,40,' + (ring.alpha * vis * 0.16).toFixed(3) + ')';
+            ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
           }
-          ctx.strokeStyle = 'rgba(190,255,90,' + (rg.alpha * v2 * 1.05).toFixed(3) + ')';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
         }
       }
 
-      // ---- travelling dots
-      for (i = 0; i < dots.length; i++) {
-        var d = dots[i];
-        var rg2 = rings[d.ring];
-        if (!rg2 || rg2._rad == null) continue;
-        var ang = d.at + t * d.speed * (1 + hover * 0.5);
-        var dd = { rad: rg2._rad, ax: rg2._ax + tilt * 0.4, ay: rg2.ay };
-        project(dd, ang, pA);
-        if (behindSphere(pA.x, pA.y, pA.z)) continue;
-        var near = 0;
-        if (pointerOn) {
-          var ex = pA.x - px, ey = pA.y - py;
-          near = Math.max(0, 1 - Math.sqrt(ex * ex + ey * ey) / 150);
+      // ---- one particle per ring
+      for (i = 0; i < rings.length; i++) {
+        ring = rings[i];
+        vis = 1;
+        if (assembling) {
+          var e3 = t * 1000 - asmStart - ring.delay;
+          vis = e3 <= 0 ? 0 : Math.min(1, e3 / 520);
         }
-        var sz = d.size * (1 + near * 0.9) * (pA.s > 0.9 ? pA.s : 0.9);
-        var gl = ctx.createRadialGradient(pA.x, pA.y, 0, pA.x, pA.y, sz * 4);
-        gl.addColorStop(0, 'rgba(236,255,200,' + (0.95).toFixed(2) + ')');
-        gl.addColorStop(0.35, 'rgba(182,255,59,' + (0.5 + near * 0.4).toFixed(2) + ')');
+        if (vis <= 0) continue;
+        var ang = ring.dot + t * ring.dotSpeed;
+        ringPoint(ring, ang, grow, A);
+        if (behind(A.x, A.y, A.z)) continue;
+        var front = A.z <= 0;
+        var sz = (front ? 4.2 : 2.8) * (A.s > 0.85 ? A.s : 0.85);
+        var gl = ctx.createRadialGradient(A.x, A.y, 0, A.x, A.y, sz * 5);
+        gl.addColorStop(0, 'rgba(255,255,255,0.98)');
+        gl.addColorStop(0.28, 'rgba(198,255,90,' + (front ? 0.85 : 0.4).toFixed(2) + ')');
         gl.addColorStop(1, 'rgba(118,185,0,0)');
         ctx.fillStyle = gl;
-        ctx.beginPath(); ctx.arc(pA.x, pA.y, sz * 4, 0, 6.283); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.95)';
-        ctx.beginPath(); ctx.arc(pA.x, pA.y, sz * 0.55, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(A.x, A.y, sz * 5, 0, 6.283); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.98)';
+        ctx.beginPath(); ctx.arc(A.x, A.y, sz * 0.6, 0, 6.283); ctx.fill();
       }
 
-      if (assembling && t * 1000 - asmStart > 2200) assembling = false;
+      if (assembling && t * 1000 - asmStart > 2400) assembling = false;
     }
 
-    function loop(dt) {
-      draw(dt);
-    }
+    function loop(dt) { draw(dt); }
 
     function start() {
       if (started) return;
@@ -237,7 +237,5 @@
 
   window.SynapseOrb = window.SynapseOrb || {};
   window.SynapseOrb.init = init;
-  /* the canvas is in the page already, so the rig can come up immediately; if this
-   * throws, the CSS rings underneath are still there and still animated */
   try { init(); } catch (e) {}
 })();
