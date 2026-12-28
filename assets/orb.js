@@ -34,9 +34,9 @@
    * radians per second (tiny on purpose), tilt in radians off the screen plane, roll is
    * the in-screen rotation of the whole ellipse. */
   var FLAT = [
-    { rad: 1.72, tilt: 0.10, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.42, lw: 1.1 },
-    { rad: 2.06, tilt: 0.17, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.32, lw: 1.0 },
-    { rad: 2.40, tilt: 0.07, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.24, lw: 1.0 }
+    { rad: 1.72, tilt: 0.055, roll: 0.18, spin: 0.028, phase: 0.0, alpha: 0.52, lw: 1.1 },
+    { rad: 2.06, tilt: 0.090, roll: 1.15, spin: -0.021, phase: 1.1, alpha: 0.40, lw: 1.0 },
+    { rad: 2.40, tilt: 0.040, roll: 2.30, spin: 0.015, phase: 2.4, alpha: 0.30, lw: 1.0 }
   ];
 
   /* moving system: spin is radians per second about the vertical axis; tilt and roll
@@ -297,9 +297,9 @@
     /* ---- the sphere, breathing in place ---- */
     var g = ctx.createRadialGradient(this.CX - R * 0.18, this.CY - R * 0.22, R * 0.06, this.CX, this.CY, R);
     g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.16, '#eaffb4');
-    g.addColorStop(0.44, '#9fe22c');
-    g.addColorStop(0.76, '#4d870b');
+    g.addColorStop(0.11, '#f2ffc6');
+    g.addColorStop(0.38, '#9fe22c');
+    g.addColorStop(0.74, '#4d870b');
     g.addColorStop(1, '#132400');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(this.CX, this.CY, R, 0, TAU); ctx.fill();
@@ -337,12 +337,12 @@
       if (this.hiddenBySphere(A.x, A.y, A.z, R)) { continue; }
       var front = A.z >= 0;
       var sz = nodeR * clamp(A.s, 0.85, 1.2) * (front ? 1 : 0.72);
-      var ng = ctx.createRadialGradient(A.x, A.y, 0, A.x, A.y, sz * 3.6);
+      var ng = ctx.createRadialGradient(A.x, A.y, 0, A.x, A.y, sz * 3.2);
       ng.addColorStop(0, 'rgba(255,255,255,0.98)');
       ng.addColorStop(0.26, 'rgba(214,255,140,' + (front ? 0.9 : 0.4).toFixed(2) + ')');
       ng.addColorStop(1, 'rgba(118,185,0,0)');
       ctx.fillStyle = ng;
-      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 3.6, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(A.x, A.y, sz * 3.2, 0, TAU); ctx.fill();
       ctx.fillStyle = front ? 'rgba(255,255,255,1)' : 'rgba(214,255,150,0.55)';
       ctx.beginPath(); ctx.arc(A.x, A.y, sz * 0.62, 0, TAU); ctx.fill();
     }
