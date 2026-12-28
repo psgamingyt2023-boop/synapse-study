@@ -3,7 +3,7 @@
   'use strict';
 
   var C = window.StudyCore;
-  var M = window.SynapseMotion;
+  var M = window.SynapseMotion || {};
   var A = window.SynapseApp;
   var state = A.state;
   var $ = A.$;
@@ -454,6 +454,7 @@
       try { fn(); } catch (e) { if (window.console && console.warn) console.warn('motion skipped:', label); }
     };
     safe(M.initCanvas, 'canvas');
+    safe(M.initConsoleField, 'console-field');
     safe(function () { if (window.Deck3D) window.Deck3D.init(); }, 'deck3d');
     safe(M.initCursor, 'cursor');
     safe(M.initHero, 'hero');
@@ -464,7 +465,13 @@
     safe(M.initMagnets, 'magnets');
     safe(M.initScroll, 'scroll');
     safe(M.initFeatureGlow, 'glow');
-    safe(M.runIntro, 'intro');
+    var introRun = null;
+    try { introRun = M.runIntro(); } catch (e) { introRun = null; }
+    if (introRun && typeof introRun.then === 'function') {
+      introRun.then(function () { try { M.flyIn(); } catch (e) {} }, function () { try { M.flyIn(); } catch (e) {} });
+    } else {
+      safe(M.flyIn, 'flyin');
+    }
 
     A.renderDeck();
     if (window.Deck3D) window.Deck3D.enter();
