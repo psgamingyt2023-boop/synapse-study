@@ -282,8 +282,8 @@
           x: Math.random() * w, y: Math.random() * h, px: 0, py: 0,
           d: d,
           r: (0.55 + Math.random() * 1.5) * (0.55 + d * 0.75),
-          vx: (Math.random() - 0.5) * 0.26 * d,
-          vy: (Math.random() - 0.5) * 0.26 * d - 0.06 * d,
+          vx: (Math.random() - 0.5) * 0.15 * d,
+          vy: (Math.random() - 0.5) * 0.15 * d - 0.035 * d,
           a: (0.1 + Math.random() * 0.28) * (0.45 + d * 0.8),
           hot: Math.random() < 0.16,
           link: Math.random() < 0.5
@@ -296,8 +296,8 @@
           x: Math.random() * w, y: Math.random() * h, px: 0, py: 0,
           d: 1,
           r: 3.4 + Math.random() * 4.6,
-          vx: (Math.random() - 0.5) * 0.12,
-          vy: (Math.random() - 0.5) * 0.12 - 0.02,
+          vx: (Math.random() - 0.5) * 0.07,
+          vy: (Math.random() - 0.5) * 0.07 - 0.012,
           a: 0.03 + Math.random() * 0.03,
           hot: Math.random() < 0.5,
           link: false
@@ -309,8 +309,8 @@
         floaters.push({
           x: Math.random() * w, y: Math.random() * h,
           r: 0.7 + Math.random() * 1.4,
-          vy: -(0.14 + Math.random() * 0.42),
-          vx: (Math.random() - 0.5) * 0.16,
+          vy: -(0.08 + Math.random() * 0.24),
+          vx: (Math.random() - 0.5) * 0.09,
           a: 0.05 + Math.random() * 0.05,
           ph: Math.random() * 6.28,
           hot: Math.random() < 0.3
@@ -343,11 +343,11 @@
           if (pointerOn) {
             var dx = n.x - mx, dy = n.y - my;
             var d2 = dx * dx + dy * dy;
-            var reach = 20000 * n.d + 6000;
+            var reach = 14000 * n.d + 5000;
             if (d2 < reach && d2 > 0.01) {
               var f = (reach - d2) / reach;
               var inv = 1 / Math.sqrt(d2);
-              var push = f * 1.9 * n.d;
+              var push = f * 1.05 * n.d;
               n.x += dx * inv * push;
               n.y += dy * inv * push;
             }
